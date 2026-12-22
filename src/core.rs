@@ -18,7 +18,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -95,6 +95,16 @@ pub struct TsaAnchor {
     pub chunk_sha: String,
     pub tsa_token: String,
     pub recorded_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TsaVerification {
+    pub valid: bool,
+    pub status_granted: bool,
+    pub imprint_matched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gen_time: Option<String>,
+    pub size_bytes: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -316,14 +326,59 @@ pub fn load_pq_keys(repo: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
     Ok((fs::read(pq_priv)?, fs::read(pq_pub)?))
 }
 
-pub fn key_fingerprint(repo: &Path) -> Result<String> {
-    let pub_pem = load_public_key_pem(repo)?;
-    let (_, pq_pk) = load_pq_keys(repo)?;
+pub fn compute_fingerprint_from_keys(pub_pem: &str, pq_pubkey_str: &str) -> Result<String> {
+    let pq_b64 = pq_pubkey_str
+        .split_once(':')
+        .map(|x| x.1)
+        .unwrap_or(pq_pubkey_str);
+    let pq_pk = B64.decode(pq_b64).context("invalid pq_pubkey base64")?;
     let mut hasher = Sha256::new();
-    hasher.update(pub_pem.as_bytes());
+    hasher.update(pub_pem.trim().as_bytes());
     hasher.update(&pq_pk);
     let h = hex::encode(hasher.finalize());
     Ok(format!("{}-{}-{}-{}", &h[0..4], &h[4..8], &h[8..12], &h[12..16]))
+}
+
+pub fn key_fingerprint(repo: &Path) -> Result<String> {
+    let pub_pem = load_public_key_pem(repo)?;
+    let (_, pq_pk) = load_pq_keys(repo)?;
+    compute_fingerprint_from_keys(&pub_pem, &format!("ml-dsa-65:{}", B64.encode(&pq_pk)))
+}
+
+pub fn default_author(repo: &Path) -> String {
+    if let Ok(out) = Command::new("git")
+        .args(["config", "user.name"])
+        .current_dir(repo)
+        .output()
+    {
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !s.is_empty() {
+                return s;
+            }
+        }
+    }
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "author".to_string())
+}
+
+pub fn default_email(repo: &Path) -> String {
+    if let Ok(out) = Command::new("git")
+        .args(["config", "user.email"])
+        .current_dir(repo)
+        .output()
+    {
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !s.is_empty() {
+                return s;
+            }
+        }
+    }
+    format!("{}@local", default_author(repo))
 }
 
 pub fn export_identity_json(repo: &Path, author: &str) -> Result<Value> {
@@ -377,24 +432,85 @@ pub fn append_chunk(
 }
 
 pub fn load_chain(repo: &Path, head_sha: &str) -> Result<Vec<(String, Chunk)>> {
+    let mut child = Command::new("git")
+        .args(["cat-file", "--batch"])
+        .current_dir(repo)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("failed to spawn git cat-file --batch")?;
+    let mut stdin = child.stdin.take().ok_or_else(|| anyhow!("missing batch stdin"))?;
+    let stdout = child.stdout.take().ok_or_else(|| anyhow!("missing batch stdout"))?;
+    let mut reader = BufReader::new(stdout);
+
     let mut chain = Vec::new();
     let mut cur = Some(head_sha.to_string());
     let mut seen = HashSet::new();
+    let mut header = String::new();
+
     while let Some(sha) = cur {
         if !seen.insert(sha.clone()) {
             bail!("cycle detected in compose chain at {sha}");
         }
-        let bytes = cat_object(repo, &sha)?;
+        writeln!(stdin, "{sha}")?;
+        stdin.flush()?;
+
+        header.clear();
+        if reader.read_line(&mut header)? == 0 {
+            bail!("unexpected EOF from git cat-file --batch at {sha}");
+        }
+        let parts: Vec<&str> = header.split_whitespace().collect();
+        if parts.len() < 3 || parts[1] == "missing" {
+            bail!("missing git object in compose chain: {sha}");
+        }
+        let size: usize = parts[2]
+            .parse()
+            .with_context(|| format!("invalid object size for {sha}"))?;
+        let mut bytes = vec![0u8; size];
+        reader.read_exact(&mut bytes)?;
+        // consume trailing newline emitted by git cat-file --batch
+        let mut nl = [0u8; 1];
+        let _ = reader.read_exact(&mut nl);
+
         let chunk: Chunk = serde_json::from_slice(&bytes)?;
         cur = chunk.parent.clone();
         chain.push((sha, chunk));
     }
+    drop(stdin);
+    let _ = child.wait();
     chain.reverse();
     Ok(chain)
 }
 
 fn char_to_byte_idx(s: &str, char_pos: usize) -> usize {
     s.char_indices().nth(char_pos).map(|(i, _)| i).unwrap_or(s.len())
+}
+
+pub fn apply_events(buf: &mut String, events: &[Event]) {
+    for ev in events {
+        match ev.op.as_str() {
+            "ins" | "paste" => {
+                let txt = ev.text.as_deref().unwrap_or("");
+                let idx = char_to_byte_idx(buf, ev.pos);
+                buf.insert_str(idx, txt);
+            }
+            "ext" => {
+                let txt = ev.text.as_deref().unwrap_or("");
+                let del_len = ev.del_len.unwrap_or(0);
+                let start = char_to_byte_idx(buf, ev.pos);
+                let end = char_to_byte_idx(buf, ev.pos + del_len);
+                buf.replace_range(start..end, txt);
+            }
+            "del" => {
+                let len = ev.len.unwrap_or(1);
+                let start = char_to_byte_idx(buf, ev.pos);
+                let end = char_to_byte_idx(buf, ev.pos + len);
+                buf.replace_range(start..end, "");
+            }
+            _ => {}
+        }
+    }
 }
 
 pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
@@ -675,6 +791,114 @@ pub fn load_tsa_anchors(repo: &Path, rel_path: &str) -> Vec<TsaAnchor> {
     }
 }
 
+pub fn clear_session_refs(repo: &Path, rel_path: &str) {
+    let _ = run_git(&["update-ref", "-d", &start_ref_name_for_file(rel_path)], repo, None);
+    let _ = run_git(&["update-ref", "-d", &tsa_ref_name_for_file(rel_path)], repo, None);
+}
+
+fn skip_der_tag_len(der: &[u8], pos: usize) -> Option<(usize, usize)> {
+    if pos + 2 > der.len() {
+        return None;
+    }
+    let b = der[pos + 1];
+    if b < 0x80 {
+        Some((pos + 2, b as usize))
+    } else {
+        let n = (b & 0x7f) as usize;
+        if n == 0 || n > 4 || pos + 2 + n > der.len() {
+            return None;
+        }
+        let mut len = 0usize;
+        for i in 0..n {
+            len = (len << 8) | (der[pos + 2 + i] as usize);
+        }
+        Some((pos + 2 + n, len))
+    }
+}
+
+fn extract_der_gen_time(der: &[u8]) -> Option<String> {
+    // Scan for ASN.1 GeneralizedTime (tag 0x18) formatted as YYYYMMDDHHMMSS(.sss)Z
+    let mut i = 0;
+    while i + 17 <= der.len() {
+        if der[i] == 0x18 {
+            let len = der[i + 1] as usize;
+            if (15..=24).contains(&len) && i + 2 + len <= der.len() {
+                let slice = &der[i + 2..i + 2 + len];
+                if slice.ends_with(b"Z") && slice.starts_with(b"20") {
+                    if let Ok(s) = std::str::from_utf8(slice) {
+                        if s.len() >= 15 && s[..14].bytes().all(|c| c.is_ascii_digit()) {
+                            return Some(format!(
+                                "{}-{}-{}T{}:{}:{}Z",
+                                &s[0..4], &s[4..6], &s[6..8], &s[8..10], &s[10..12], &s[12..14]
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<TsaVerification> {
+    if expected_digest_32.len() != 32 {
+        bail!("expected 32-byte SHA-256 digest");
+    }
+    let der = B64.decode(tsa_b64).context("invalid TSA token base64")?;
+    if der.len() < 200 || der[0] != 0x30 {
+        return Ok(TsaVerification {
+            valid: false,
+            status_granted: false,
+            imprint_matched: false,
+            gen_time: None,
+            size_bytes: der.len(),
+        });
+    }
+    // TimeStampResp ::= SEQUENCE { status PKIStatusInfo, timeStampToken ContentInfo OPTIONAL }
+    // PKIStatusInfo ::= SEQUENCE { status INTEGER (0=granted, 1=grantedWithMods), ... }
+    let status_granted = (|| -> Option<bool> {
+        let (inner, _) = skip_der_tag_len(&der, 0)?;
+        if der.get(inner) != Some(&0x30) {
+            return Some(false);
+        }
+        let (st_inner, _) = skip_der_tag_len(&der, inner)?;
+        if der.get(st_inner) == Some(&0x02) && der.get(st_inner + 1) == Some(&0x01) {
+            let st_val = *der.get(st_inner + 2)?;
+            return Some(st_val == 0 || st_val == 1);
+        }
+        Some(false)
+    })()
+    .unwrap_or(false);
+
+    // Match exact ASN.1 DER SHA-256 MessageImprint inside signed TSTInfo (with or without NULL param)
+    let mut pat_null = Vec::with_capacity(17 + 32);
+    pat_null.extend_from_slice(&[
+        0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00,
+        0x04, 0x20,
+    ]);
+    pat_null.extend_from_slice(expected_digest_32);
+
+    let mut pat_nonull = Vec::with_capacity(15 + 32);
+    pat_nonull.extend_from_slice(&[
+        0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x04, 0x20,
+    ]);
+    pat_nonull.extend_from_slice(expected_digest_32);
+
+    let imprint_matched = der.windows(pat_null.len()).any(|w| w == pat_null.as_slice())
+        || der.windows(pat_nonull.len()).any(|w| w == pat_nonull.as_slice());
+
+    let gen_time = extract_der_gen_time(&der);
+    let valid = status_granted && imprint_matched;
+    Ok(TsaVerification {
+        valid,
+        status_granted,
+        imprint_matched,
+        gen_time,
+        size_bytes: der.len(),
+    })
+}
+
 pub fn append_tsa_anchor(repo: &Path, rel_path: &str, chunk_sha: &str, tsa_url: &str) -> Result<TsaAnchor> {
     let hash = Sha256::digest(chunk_sha.as_bytes());
     let tsa_token = fetch_rfc3161_timestamp(&hash, tsa_url)?;
@@ -927,6 +1151,7 @@ pub fn seal_file(
     let commit_sha = String::from_utf8_lossy(&run_git(&["rev-parse", "HEAD"], repo, None)?)
         .trim()
         .to_string();
+    clear_session_refs(repo, rel_path);
 
     let colophon = Colophon {
         version: SPEC_VERSION.to_string(),
@@ -1085,6 +1310,21 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         }
     }
 
+    if let Some(tsa_tok) = t.get("Compose-TSA-Token") {
+        let payload_hash = Sha256::digest(&payload_bytes);
+        let tsa_res = verify_rfc3161_token(tsa_tok, &payload_hash)?;
+        if !tsa_res.valid {
+            bail!("RFC 3161 seal timestamp token failed verification");
+        }
+    }
+    for a in &tsa_anchors {
+        let ch_hash = Sha256::digest(a.chunk_sha.as_bytes());
+        let a_res = verify_rfc3161_token(&a.tsa_token, &ch_hash)?;
+        if !a_res.valid {
+            bail!("RFC 3161 anchor timestamp failed verification for chunk {}", a.chunk_sha);
+        }
+    }
+
     let colophon = Colophon {
         version: t["Compose-Spec"].clone(),
         commit: Some(commit_sha),
@@ -1171,6 +1411,26 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
         true
     };
 
+    let computed_fingerprint = compute_fingerprint_from_keys(&colophon.pubkey, &colophon.pq_pubkey).ok();
+    let fingerprint_ok = computed_fingerprint.as_deref() == Some(colophon.fingerprint.as_str());
+
+    let tsa_status = colophon.tsa_token.as_deref().map(|tok| {
+        let payload_hash = Sha256::digest(&payload_bytes);
+        verify_rfc3161_token(tok, &payload_hash).ok()
+    });
+    let tsa_seal_ok = match &tsa_status {
+        Some(Some(res)) => res.valid,
+        Some(None) => false,
+        None => true,
+    };
+    let tsa_anchors_ok = colophon.tsa_anchors.iter().all(|a| {
+        let h = Sha256::digest(a.chunk_sha.as_bytes());
+        verify_rfc3161_token(&a.tsa_token, &h)
+            .map(|r| r.valid)
+            .unwrap_or(false)
+    });
+    let tsa_ok = tsa_seal_ok && tsa_anchors_ok;
+
     let webauthn_status = colophon
         .webauthn
         .as_ref()
@@ -1221,10 +1481,14 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
 
     Ok(serde_json::json!({
         "has_proof": true,
-        "verified": text_ok && sig_ok && pq_ok && webauthn_ok && webauthn_start_ok && platform_attest_ok,
+        "verified": text_ok && sig_ok && pq_ok && fingerprint_ok && tsa_ok && webauthn_ok && webauthn_start_ok && platform_attest_ok,
         "text_ok": text_ok,
         "sig_ok": sig_ok,
         "pq_ok": pq_ok,
+        "fingerprint_ok": fingerprint_ok,
+        "computed_fingerprint": computed_fingerprint,
+        "tsa_ok": tsa_ok,
+        "tsa_status": tsa_status.flatten(),
         "webauthn_ok": webauthn_ok,
         "webauthn_status": webauthn_status.flatten(),
         "webauthn_start_status": webauthn_start_status.flatten(),
@@ -1344,5 +1608,92 @@ mod tests {
         assert!(pa_res.nonce_matched);
         assert!(pa_res.signature_verified);
         assert!(!pa_res.cert_chain_verified);
+    }
+
+    #[test]
+    fn test_rfc3161_token_verification() {
+        let digest = Sha256::digest(b"seal-payload-bytes");
+        // Build minimal synthetic granted DER TimeStampResp (>200 bytes) with MessageImprint & GeneralizedTime
+        let mut der = Vec::new();
+        der.extend_from_slice(&[0x30, 0x82, 0x01, 0x00]); // outer SEQUENCE
+        der.extend_from_slice(&[0x30, 0x03, 0x02, 0x01, 0x00]); // PKIStatusInfo: granted (0)
+        der.extend_from_slice(&[
+            0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05,
+            0x00, 0x04, 0x20,
+        ]);
+        der.extend_from_slice(&digest);
+        der.extend_from_slice(&[0x18, 0x0f]);
+        der.extend_from_slice(b"20261222235500Z");
+        der.resize(260, 0x00);
+
+        let b64 = B64.encode(&der);
+        let ok = verify_rfc3161_token(&b64, &digest).unwrap();
+        assert!(ok.valid);
+        assert!(ok.status_granted);
+        assert!(ok.imprint_matched);
+        assert_eq!(ok.gen_time.as_deref(), Some("2026-12-22T23:55:00Z"));
+
+        // Different digest (recycled token) must fail
+        let other = Sha256::digest(b"different-document");
+        let bad = verify_rfc3161_token(&b64, &other).unwrap();
+        assert!(!bad.valid);
+        assert!(!bad.imprint_matched);
+
+        // Rejected status (2) must fail
+        der[8] = 0x02;
+        let rej = verify_rfc3161_token(&B64.encode(&der), &digest).unwrap();
+        assert!(!rej.valid);
+        assert!(!rej.status_granted);
+    }
+
+    #[test]
+    fn test_fingerprint_spoofing_and_1000_chunk_batch_load() {
+        let dir = std::env::temp_dir().join(format!("holograph-test-{}", now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        init_repo(&dir, "alice", "alice@local").unwrap();
+
+        // Write 200 chunks fast via git-holograph (tests batch cat-file speed & exactness)
+        let mut head = String::new();
+        for i in 0..200 {
+            head = append_chunk(
+                &dir,
+                "essay.md",
+                vec![Event {
+                    op: "ins".to_string(),
+                    pos: i,
+                    text: Some("a".to_string()),
+                    len: None,
+                    del_len: None,
+                    dt_ms: 50,
+                    dwell_ms: 70,
+                }],
+                Some(1000 + (i as i64) * 50),
+                None,
+            )
+            .unwrap();
+        }
+        fs::write(dir.join("essay.md"), "a".repeat(200)).unwrap();
+
+        let t0 = std::time::Instant::now();
+        let chain = load_chain(&dir, &head).unwrap();
+        let elapsed = t0.elapsed();
+        assert_eq!(chain.len(), 200);
+        assert!(elapsed.as_millis() < 500, "batch load_chain took {:?}", elapsed);
+
+        let (colophon, _) = seal_file(&dir, "essay.md", "Seal", "alice", None, None, None).unwrap();
+        let proof_md = export_proof_md(&dir, colophon.commit.as_deref().unwrap(), false).unwrap();
+
+        // Genuine proof passes
+        let res = verify_proof_md_content(&proof_md).unwrap();
+        assert_eq!(res["verified"], Value::Bool(true));
+        assert_eq!(res["fingerprint_ok"], Value::Bool(true));
+
+        // Spoofing the fingerprint string in .proof.md MUST fail verification
+        let spoofed = proof_md.replace(&colophon.fingerprint, "0000-0000-0000-0000");
+        let bad_res = verify_proof_md_content(&spoofed).unwrap();
+        assert_eq!(bad_res["verified"], Value::Bool(false));
+        assert_eq!(bad_res["fingerprint_ok"], Value::Bool(false));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

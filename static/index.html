@@ -359,6 +359,7 @@
           <div class="footer-links">
             <a id="keyBtn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key (.json)</a>
             <button id="resetBtn" data-hint="Discard unsealed changes and restore the latest sealed commit">Reset</button>
+            <button id="anchorStartBtn" style="display:none" data-hint="Sign session start with Passkey Touch ID before typing (2-point presence)">Anchor start</button>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" data-hint="Bind chunks to live League of Entropy drand pulses and seal to FreeTSA RFC 3161 (requires internet)">
               <input id="timeSandwich" type="checkbox" style="accent-color:var(--ink);" />
               <span>UTC sandwich</span>
@@ -600,7 +601,7 @@
       statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
       editor.value = data.text || "";
       prevText = editor.value;
-      lastEventTs = 0; pendingEvents = [];
+      lastEventTs = 0; pendingEvents = []; sessionAnchored = false;
       colophonEl.classList.remove("visible");
       if (data.latest_seal && data.latest_seal.matches_current) statusProof.textContent = `■ sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
       else if (data.latest_seal) statusProof.textContent = `□ modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
@@ -611,33 +612,42 @@
     }
 
     const timeSandwichChk = document.getElementById("timeSandwich");
+    const anchorStartBtn = document.getElementById("anchorStartBtn");
     let sessionAnchored = false;
 
-    async function anchorSessionStart(filename) {
-      if (sessionAnchored) return;
+    async function anchorSessionStart(filename, withPasskey = false) {
+      if (sessionAnchored && !withPasskey) return;
       const useDrand = timeSandwichChk.checked;
-      if (!useDrand && !passkeyCredId) return;
+      if (!useDrand && !withPasskey) return;
       sessionAnchored = true;
       let drand = null;
       if (useDrand) {
         try { drand = await fetch("/api/drand").then(r => r.ok ? r.json() : null); } catch {}
       }
       let waStart = null;
-      if (passkeyCredId) {
-        try {
-          const seed = drand ? `drand:${drand.round}:${drand.randomness}` : `start:${filename}:${Date.now()}`;
-          waStart = await signWithPasskey(seed);
-        } catch {}
+      if (withPasskey && passkeyCredId) {
+        const seed = drand ? `drand:${drand.round}:${drand.randomness}` : `start:${filename}:${Date.now()}`;
+        waStart = await signWithPasskey(seed);
       }
       await fetch(`/api/session-start/${encodeURIComponent(filename)}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ use_drand: useDrand, webauthn_start: waStart })
       }).catch(() => {});
+      if (withPasskey && waStart) statusProof.textContent = "■ start anchored · Touch ID";
     }
 
+    anchorStartBtn.addEventListener("click", async () => {
+      try {
+        anchorStartBtn.disabled = true;
+        await anchorSessionStart(docNameInput.value.trim() || "essay.md", true);
+      } catch (e) { console.error(e); }
+      finally { anchorStartBtn.disabled = false; }
+    });
+
     editor.addEventListener("input", () => {
-      if (!sessionAnchored && (timeSandwichChk.checked || passkeyCredId)) {
-        anchorSessionStart(docNameInput.value.trim() || "essay.md");
+      // Never pop up WebAuthn mid-typing; only anchor silent drand pulse here
+      if (!sessionAnchored && timeSandwichChk.checked) {
+        anchorSessionStart(docNameInput.value.trim() || "essay.md", false);
       }
       const now = performance.now();
       const dt = lastEventTs ? Math.round(now - lastEventTs) : 0;
@@ -673,7 +683,10 @@
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       return arr.buffer;
     }
-    if (passkeyCredId) passkeyBtn.textContent = "■ Passkey";
+    if (passkeyCredId) {
+      passkeyBtn.textContent = "■ Passkey";
+      anchorStartBtn.style.display = "inline";
+    }
     passkeyBtn.addEventListener("click", async () => {
       if (!window.PublicKeyCredential) { alert("WebAuthn Passkeys require HTTPS or localhost."); return; }
       if (passkeyCredId) {
@@ -683,6 +696,7 @@
           localStorage.removeItem("holograph-passkey-attest");
           localStorage.removeItem("holograph-passkey-spki");
           passkeyBtn.textContent = "□ Passkey";
+          anchorStartBtn.style.display = "none";
         }
         return;
       }
@@ -708,6 +722,7 @@
         if (passkeyAttestObj) localStorage.setItem("holograph-passkey-attest", passkeyAttestObj);
         if (passkeyPubKeySpki) localStorage.setItem("holograph-passkey-spki", passkeyPubKeySpki);
         passkeyBtn.textContent = "■ Passkey";
+        anchorStartBtn.style.display = "inline";
       } catch (e) { console.error(e); }
     });
 
@@ -791,7 +806,7 @@
       const res = await fetch(`/api/reset/${encodeURIComponent(name)}`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) { alert(data.detail || "No sealed state to reset to"); return; }
-      pendingEvents = []; clearTimeout(flushTimer);
+      pendingEvents = []; clearTimeout(flushTimer); sessionAnchored = false;
       editor.value = data.text || ""; prevText = editor.value;
       statusProof.textContent = `■ sealed · ${(data.commit || "").slice(0, 8)} · restored`;
       connect(data.file);
@@ -825,18 +840,26 @@
     const vReplayBox = document.getElementById("vReplayBox");
     const vPreview = document.getElementById("vPreview");
 
-    let vEvents = [], vSeismoRaw = [], vColophonData = null, vKeyObj = null;
+    let vEvents = [], vSeismoRaw = [], vColophonData = null, vVerifyData = null, vKeyObj = null;
     bindPlayer(document.getElementById("vPlayBtn"), vScrubber, vReplayBox, () => vEvents);
 
     function updateVerifyId() {
-      if (!vColophonData || !vColophonData.fingerprint) { vIdBadge.classList.remove("visible"); return; }
-      const fp = vColophonData.fingerprint;
+      if (!vColophonData || !vVerifyData) { vIdBadge.classList.remove("visible"); return; }
+      const fp = vVerifyData.computed_fingerprint || "";
+      const fpOk = vVerifyData.fingerprint_ok === true;
       const manual = vFpInput.value.trim().replace(/^fp:/i, "");
       vIdBadge.classList.add("visible");
-      if (vKeyObj && vKeyObj.fingerprint) {
-        vIdBadge.innerHTML = fp === vKeyObj.fingerprint
-          ? `<strong>■ Identity matched:</strong> <code>fp:${fp}</code> (${vKeyObj.author || "author"})`
-          : `<strong>× Key mismatch:</strong> signed by <code>fp:${fp}</code>, expected <code>fp:${vKeyObj.fingerprint}</code>`;
+      if (!fpOk) {
+        vIdBadge.innerHTML = `<strong>× Spoofed fingerprint:</strong> proof claims <code>fp:${vColophonData.fingerprint || ""}</code>, actual key hashes to <code>fp:${fp}</code>`;
+        return;
+      }
+      if (vKeyObj && vKeyObj.pubkey) {
+        const pkMatch = (vKeyObj.pubkey || "").trim() === (vColophonData.pubkey || "").trim();
+        const pqMatch = !vKeyObj.pq_pubkey || vKeyObj.pq_pubkey === vColophonData.pq_pubkey;
+        const fpMatch = !vKeyObj.fingerprint || vKeyObj.fingerprint === fp;
+        vIdBadge.innerHTML = (pkMatch && pqMatch && fpMatch)
+          ? `<strong>■ Identity matched:</strong> <code>fp:${fp}</code> (${vKeyObj.author || "author"}, full ECDSA + ML-DSA-65 key match)`
+          : `<strong>× Key mismatch:</strong> signed by <code>fp:${fp}</code>, does not match uploaded key`;
       } else if (manual) {
         vIdBadge.innerHTML = fp === manual
           ? `<strong>■ Fingerprint matched:</strong> <code>fp:${fp}</code>`
@@ -876,11 +899,12 @@
       vPreview.textContent = data.text || "";
       vPreview.classList.add("visible");
       if (!data.has_proof) {
-        vColophonData = null; vColophon.classList.remove("visible"); vIdBadge.classList.remove("visible");
+        vColophonData = null; vVerifyData = null; vColophon.classList.remove("visible"); vIdBadge.classList.remove("visible");
         vStatus.textContent = `${f.name} - no git-holograph proof block found`;
         return;
       }
       vColophonData = data.colophon;
+      vVerifyData = data;
       updateVerifyId();
       const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
       const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
@@ -888,16 +912,21 @@
         ? ` · drand#${s.drand_start_round}..${s.drand_end_round}`
         : (s.drand_start_round ? ` · drand#${s.drand_start_round}`
           : (c.session_start && c.session_start.drand ? ` · drand#${c.session_start.drand.round}` : ""));
+      const tsaTag = data.tsa_status && data.tsa_status.valid
+        ? ` · TSA:${data.tsa_status.gen_time || "ok"}`
+        : "";
       const waTag = data.webauthn_status && data.webauthn_status.valid
         ? (data.webauthn_status.user_verified_biometric ? " · UV:biometric" : " · UP:present")
         : "";
       vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps} · <strong>${secs}s</strong>`;
-      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation}${drandSpan}${waTag} · ${data.verified ? "intact" : "INVALID"}`;
+      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${data.computed_fingerprint || ""} · ${c.attestation}${drandSpan}${tsaTag}${waTag} · ${data.verified ? "intact" : "INVALID"}`;
       if (!data.verified) {
         const reasons = [];
         if (!data.text_ok) reasons.push("text modified");
         if (!data.sig_ok) reasons.push("ECDSA invalid");
         if (!data.pq_ok) reasons.push("ML-DSA-65 invalid");
+        if (data.fingerprint_ok === false) reasons.push("fingerprint spoofed");
+        if (data.tsa_ok === false) reasons.push("RFC 3161 TSA invalid");
         if (data.webauthn_ok === false) reasons.push("WebAuthn assertion invalid");
         vTamperBanner.textContent = `Verification failed: ${reasons.join(", ") || "invalid proof"}`;
         vTamperBanner.classList.add("visible"); vColophon.classList.add("invalid");

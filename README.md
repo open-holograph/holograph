@@ -32,12 +32,13 @@ cargo install --path .
 
 ### CLI Usage
 ```bash
-git holograph init --author tom
+git holograph init                                       # defaults to git config user.name
 git holograph watch essay.md --anchor-secs 300           # edit in Vim, VS Code, Obsidian + live drand & UTC anchors
 git holograph seal essay.md -m "First draft"             # 100% offline
 git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
 git holograph seal essay.md --platform-attest attest.json # optional OS Secure Enclave attestation (App Attest / Play Integrity)
-git holograph verify HEAD
+git holograph verify HEAD                                # verify a sealed Git commit
+git holograph verify essay.proof.md --key author.json    # verify any standalone .proof.md file offline
 git holograph export HEAD > essay.proof.md               # privacy-first (no deleted drafts)
 git holograph export HEAD --include-replay > essay.proof.md
 git holograph pubkey > git-holograph.json

@@ -38,14 +38,14 @@ fn safe_filename(name: &str) -> String {
     clean
 }
 
-fn get_author(headers: &HeaderMap) -> String {
+fn get_author(headers: &HeaderMap, repo: &std::path::Path) -> String {
     headers
         .get("x-forwarded-preferred-username")
         .or_else(|| headers.get("x-forwarded-user"))
         .and_then(|v| v.to_str().ok())
         .filter(|s| !s.is_empty())
-        .unwrap_or("tom")
-        .to_string()
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| core::default_author(repo))
 }
 
 async fn index() -> Html<&'static str> {
@@ -58,13 +58,13 @@ async fn get_config(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Json
     let fp = core::key_fingerprint(&st.repo).unwrap_or_default();
     Json(json!({
         "auth_enabled": has_auth,
-        "author": get_author(&headers),
+        "author": get_author(&headers, &st.repo),
         "fingerprint": fp,
     }))
 }
 
 async fn get_pubkey(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
-    match core::export_identity_json(&st.repo, &get_author(&headers)) {
+    match core::export_identity_json(&st.repo, &get_author(&headers, &st.repo)) {
         Ok(v) => Json(v).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"detail": e.to_string()}))).into_response(),
     }
@@ -149,6 +149,15 @@ async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
     if !fpath.exists() {
         let _ = fs::write(&fpath, "");
     }
+    // Load initial buffer once on connect so incoming keystrokes apply in O(1) without replaying the entire chain
+    let ref_name = core::ref_name_for_file(&fname);
+    let mut live_buf = match core::get_ref(&st.repo, &ref_name) {
+        Some(head) => core::load_chain(&st.repo, &head)
+            .and_then(|c| core::replay_chain(&c))
+            .map(|r| r.text)
+            .unwrap_or_else(|_| fs::read_to_string(&fpath).unwrap_or_default()),
+        None => fs::read_to_string(&fpath).unwrap_or_default(),
+    };
     let mut last_drand: Option<std::time::Instant> = None;
     while let Some(Ok(msg)) = socket.recv().await {
         if let Message::Text(txt) = msg {
@@ -171,12 +180,9 @@ async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
                         None
                     };
                     let drand_round = pulse.as_ref().map(|p| p.round);
+                    core::apply_events(&mut live_buf, &parsed.events);
                     if let Ok(sha) = core::append_chunk(&st.repo, &fname, parsed.events, None, pulse) {
-                        if let Ok(chain) = core::load_chain(&st.repo, &sha) {
-                            if let Ok(replayed) = core::replay_chain(&chain) {
-                                let _ = fs::write(&fpath, replayed.text);
-                            }
-                        }
+                        let _ = fs::write(&fpath, &live_buf);
                         let _ = socket
                             .send(Message::Text(
                                 json!({"type": "ack", "chunk": sha, "drand_round": drand_round}).to_string(),
@@ -241,7 +247,7 @@ async fn seal_doc(
 ) -> Response {
     let fname = safe_filename(&filename);
     let msg = body.message.unwrap_or_else(|| format!("Seal {fname}"));
-    let author = get_author(&headers);
+    let author = get_author(&headers, &st.repo);
     let tsa = if body.timestamp { Some("https://freetsa.org/tsr") } else { None };
     match core::seal_file(&st.repo, &fname, &msg, &author, tsa, body.webauthn, body.platform_attest) {
         Ok((colophon, replayed)) => Json(json!({
@@ -277,6 +283,7 @@ async fn reset_to_sealed(
             let _ = fs::write(st.repo.join(&fname), &replayed.text);
             let ref_name = core::ref_name_for_file(&fname);
             let _ = core::run_git(&["update-ref", &ref_name, &colophon.chain_root], &st.repo, None);
+            core::clear_session_refs(&st.repo, &fname);
             Json(json!({
                 "file": fname,
                 "text": replayed.text,
@@ -352,7 +359,9 @@ async fn verify_uploaded_file(Json(body): Json<VerifyFileReq>) -> Response {
 }
 
 pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
-    core::init_repo(&repo, "tom", "tom@tom")?;
+    let author = core::default_author(&repo);
+    let email = core::default_email(&repo);
+    core::init_repo(&repo, &author, &email)?;
     let st = Arc::new(AppState { repo });
 
     let app = Router::new()
