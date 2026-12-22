@@ -1,0 +1,102 @@
+mod core;
+mod server;
+
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+use std::env;
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "git-compose", about = "Proof-of-Composition writing instrument and Git extension")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Initialize git-compose keys in the current repository
+    Init {
+        #[arg(long, default_value = "tom")]
+        author: String,
+    },
+    /// Seal a file and commit with hybrid post-quantum proof trailers
+    Seal {
+        file: String,
+        #[arg(short, long, default_value = "Sealed draft")]
+        message: String,
+        #[arg(long, default_value = "tom")]
+        author: String,
+    },
+    /// Verify a sealed Git commit
+    Verify {
+        #[arg(default_value = "HEAD")]
+        commit: String,
+    },
+    /// Export a self-contained .proof.md file
+    Export {
+        #[arg(default_value = "HEAD")]
+        commit: String,
+    },
+    /// Export author public key bundle JSON (for .well-known)
+    Pubkey {
+        #[arg(long, default_value = "tom")]
+        author: String,
+    },
+    /// Record an honest external-edit checkpoint into the chain
+    Checkpoint { file: String },
+    /// Run the local writing editor
+    Serve {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8000)]
+        port: u16,
+        #[arg(long)]
+        repo: Option<PathBuf>,
+    },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cwd = env::current_dir()?;
+
+    match cli.command {
+        Commands::Init { author } => {
+            let v = core::init_repo(&cwd, &author, &format!("{author}@local"))?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Commands::Seal { file, message, author } => {
+            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author)?;
+            println!("{}", serde_json::to_string_pretty(&colophon)?);
+        }
+        Commands::Verify { commit } => {
+            let (colophon, _) = core::verify_commit(&cwd, &commit)?;
+            println!("{}", serde_json::to_string_pretty(&colophon)?);
+        }
+        Commands::Export { commit } => {
+            print!("{}", core::export_proof_md(&cwd, &commit)?);
+        }
+        Commands::Pubkey { author } => {
+            let v = core::export_identity_json(&cwd, &author)?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Commands::Checkpoint { file } => {
+            let sha = core::checkpoint_external(&cwd, &file)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "checkpoint": sha,
+                    "status": if sha.is_some() { "recorded" } else { "no_changes" }
+                }))?
+            );
+        }
+        Commands::Serve { host, port, repo } => {
+            let repo_dir = repo
+                .or_else(|| env::var("REPO_DIR").ok().map(PathBuf::from))
+                .unwrap_or(cwd);
+            server::serve(repo_dir, &host, port).await?;
+        }
+    }
+    Ok(())
+}

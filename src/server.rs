@@ -1,0 +1,203 @@
+use crate::core;
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        Path as AxumPath, State,
+    },
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const INDEX_HTML: &str = include_str!("../static/index.html");
+
+#[derive(Clone)]
+struct AppState {
+    repo: PathBuf,
+}
+
+fn safe_filename(name: &str) -> String {
+    let mut clean: String = name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
+        .collect();
+    clean = clean.trim_matches('.').to_string();
+    if clean.is_empty() {
+        clean = "untitled.md".to_string();
+    }
+    if !clean.ends_with(".md") {
+        clean.push_str(".md");
+    }
+    clean
+}
+
+fn get_author(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-preferred-username")
+        .or_else(|| headers.get("x-forwarded-user"))
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("tom")
+        .to_string()
+}
+
+async fn index() -> Html<&'static str> {
+    Html(INDEX_HTML)
+}
+
+async fn get_config(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Json<Value> {
+    let has_auth = headers.contains_key("x-forwarded-preferred-username")
+        || headers.contains_key("x-forwarded-user");
+    let fp = core::key_fingerprint(&st.repo).unwrap_or_default();
+    Json(json!({
+        "auth_enabled": has_auth,
+        "author": get_author(&headers),
+        "fingerprint": fp,
+    }))
+}
+
+async fn get_pubkey(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    match core::export_identity_json(&st.repo, &get_author(&headers)) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+async fn get_doc(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Json<Value> {
+    let fname = safe_filename(&filename);
+    let fpath = st.repo.join(&fname);
+    let text = fs::read_to_string(&fpath).unwrap_or_default();
+    let ref_name = core::ref_name_for_file(&fname);
+    let head = core::get_ref(&st.repo, &ref_name);
+    Json(json!({ "file": fname, "text": text, "chain_root": head }))
+}
+
+async fn ws_compose(
+    ws: WebSocketUpgrade,
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
+    let fname = safe_filename(&filename);
+    ws.on_upgrade(move |socket| handle_ws(socket, st, fname))
+}
+
+#[derive(Deserialize)]
+struct WsMsg {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    events: Vec<core::Event>,
+}
+
+async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
+    let fpath = st.repo.join(&fname);
+    if !fpath.exists() {
+        let _ = fs::write(&fpath, "");
+    }
+    while let Some(Ok(msg)) = socket.recv().await {
+        if let Message::Text(txt) = msg {
+            if let Ok(parsed) = serde_json::from_str::<WsMsg>(&txt) {
+                if parsed.kind == "chunk" && !parsed.events.is_empty() {
+                    if let Ok(sha) = core::append_chunk(&st.repo, &fname, parsed.events, None) {
+                        if let Ok(chain) = core::load_chain(&st.repo, &sha) {
+                            if let Ok(replayed) = core::replay_chain(&chain) {
+                                let _ = fs::write(&fpath, replayed.text);
+                            }
+                        }
+                        let _ = socket
+                            .send(Message::Text(json!({"type": "ack", "chunk": sha}).to_string()))
+                            .await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct SealReq {
+    message: Option<String>,
+}
+
+async fn seal_doc(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+    headers: HeaderMap,
+    Json(body): Json<SealReq>,
+) -> Response {
+    let fname = safe_filename(&filename);
+    let msg = body.message.unwrap_or_else(|| format!("Seal {fname}"));
+    let author = get_author(&headers);
+    match core::seal_file(&st.repo, &fname, &msg, &author) {
+        Ok((colophon, replayed)) => Json(json!({
+            "colophon": colophon,
+            "seismograph_raw": replayed.seismograph_raw,
+            "events": replayed.events,
+        }))
+        .into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+async fn export_seal(
+    State(st): State<Arc<AppState>>,
+    AxumPath(commit_sha): AxumPath<String>,
+) -> Response {
+    match core::export_proof_md(&st.repo, &commit_sha) {
+        Ok(md) => {
+            let short = &commit_sha[..commit_sha.len().min(8)];
+            (
+                [
+                    (header::CONTENT_TYPE, "text/markdown; charset=utf-8".to_string()),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        format!("attachment; filename=\"{short}.proof.md\""),
+                    ),
+                ],
+                md,
+            )
+                .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct VerifyFileReq {
+    content: String,
+}
+
+async fn verify_uploaded_file(Json(body): Json<VerifyFileReq>) -> Response {
+    match core::verify_proof_md_content(&body.content) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
+    core::init_repo(&repo, "tom", "tom@tom")?;
+    let st = Arc::new(AppState { repo });
+
+    let app = Router::new()
+        .route("/", get(index))
+        .route("/api/config", get(get_config))
+        .route("/api/pubkey", get(get_pubkey))
+        .route("/api/doc/:filename", get(get_doc))
+        .route("/ws/compose/:filename", get(ws_compose))
+        .route("/api/seal/:filename", post(seal_doc))
+        .route("/api/export/:commit_sha", get(export_seal))
+        .route("/api/verify-file", post(verify_uploaded_file))
+        .with_state(st);
+
+    let addr = format!("{host}:{port}");
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    println!("git-compose listening on http://{addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
