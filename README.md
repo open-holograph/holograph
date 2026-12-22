@@ -1,14 +1,14 @@
 # git-holograph
 
-> *"That which withers in the age of mechanical reproduction is the aura of the work of art."* — Walter Benjamin
+> *"That which withers in the age of mechanical reproduction is the aura of the work of art."* - Walter Benjamin
 
-Local software & hardware verification of written text via git.
+Local software and hardware verification of written text via git.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, and dwell times) natively inside `.git/objects/` (`refs/compose/*`) as you write, signs them into normal Git commits using **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file that anyone can verify offline.
+In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, dwell times) natively inside `.git/objects/` (`refs/compose/*`), signs them into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file verifiable offline.
 
-Rather than relying on brittle post-hoc AI detectors, it captures the composition process itself—producing a verifiable artifact that would be costly to fake in software, and enabling the ultimate goal: **hardware-attested signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
+Rather than relying on post-hoc AI detectors, it records the composition process itself. This produces a verifiable artifact that is costly to fake in software, and prepares the ground for **hardware-attested signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
 
-Single 1.6 MB Rust binary. No database, no external services, no build step—just Git and `git-holograph`.
+Single 1.6 MB Rust binary. No database, no external services, no build step. Just Git and `git-holograph`.
 
 ---
 
@@ -68,8 +68,8 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 ## Threat Model & Hardware Notary
 
-- **Software mode** proves wall-clock time spent, revision continuity, and post-seal integrity—defeating copy-paste and post-hoc tampering—but cannot stop OS/browser automation (e.g. Playwright, `xdotool`) from scripting synthetic keystrokes.
-- **Hardware mode** closes that gap by placing a tiny inline USB dongle between your keyboard and computer. Every physical keypress is hash-chained and signed in silicon *before* it reaches the OS—leaving only the analog hole (manually re-typing text from another screen).
+- **Software mode** proves wall-clock time spent, revision continuity, and post-seal integrity-defeating copy-paste and post-hoc tampering-but cannot stop OS/browser automation (e.g. Playwright, `xdotool`) from scripting synthetic keystrokes.
+- **Hardware mode** closes that gap by placing a tiny inline USB dongle between your keyboard and computer. Every physical keypress is hash-chained and signed in silicon *before* it reaches the OS-leaving only the analog hole (manually re-typing text from another screen).
 
 ### Hardware Setup (~£10, Zero Soldering)
 1. **Buy**: **Waveshare RP2350-USB-A** (mini RP2350A board with onboard USB-C Device, USB-A PIO-USB Host, hardware SHA-256, and OTP key storage) + a USB-C data cable. *(Add a USB-C Female → USB-A Male adapter if your keyboard is USB-C.)*
@@ -82,4 +82,4 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
    # Hold BOOT while plugging USB-C into your PC, then copy the .uf2 onto the RP2350 drive:
    cp holograph-notary.uf2 /media/$USER/RP2350/
    ```
-3. **Use**: Plug your keyboard into the dongle's USB-A port and the dongle's USB-C port into your PC. In `git holograph serve`, click **HW** in the toolbar to pair via WebHID — seals will automatically attest with your dongle's silicon key. See [`firmware/README.md`](firmware/README.md) for the 64-byte Raw HID protocol spec.
+3. **Use**: Plug your keyboard into the dongle's USB-A port and the dongle's USB-C port into your PC. In `git holograph serve`, click **HW** in the toolbar to pair via WebHID - seals will automatically attest with your dongle's silicon key. See [`firmware/README.md`](firmware/README.md) for the 64-byte Raw HID protocol spec.
