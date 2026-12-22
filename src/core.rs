@@ -612,12 +612,12 @@ pub fn export_proof_md(repo: &Path, commit_ref: &str) -> Result<String> {
     let json_pretty = serde_json::to_string_pretty(&colophon)?;
     Ok(format!(
         "{}\n\n---\n<!-- {SPEC_VERSION}\n{json_pretty}\n-->\n",
-        replayed.text.trim_end()
+        replayed.text
     ))
 }
 
 pub fn verify_proof_md_content(content: &str) -> Result<Value> {
-    let marker = format!("\n---\n<!-- {SPEC_VERSION}\n");
+    let marker = format!("\n\n---\n<!-- {SPEC_VERSION}\n");
     let Some((text_part, rest)) = content.split_once(&marker) else {
         return Ok(serde_json::json!({ "has_proof": false, "text": content }));
     };

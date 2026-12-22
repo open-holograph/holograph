@@ -217,7 +217,7 @@
       </div>
       <canvas id="seismograph" width="680" height="44"></canvas>
       <div class="replay-bar">
-        <span>Replay</span>
+        <button id="playBtn">Play</button>
         <input id="scrubber" type="range" min="0" max="0" value="0" />
         <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
       </div>
@@ -257,6 +257,19 @@
           <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
           <li>Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
           <li>Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
+        </ol>
+      </div>
+    </details>
+
+    <details class="how">
+      <summary>Threat model &amp; hardware attestation</summary>
+      <div class="how-body">
+        <p><strong>What software mode does not stop:</strong> A web or local editor alone cannot stop an AI agent with OS/browser control (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes with randomized delays and fake typos. Software mode proves wall-clock time cost, revision continuity, and tamper-evident history—not physical finger contact.</p>
+        <p><strong>Closing the gap with hardware:</strong> Placing a physical inline USB dongle between your keyboard and computer signs every switch closure in silicon before it reaches the OS. Because no software on the computer holds the private key, automated tools cannot forge keystrokes. (The only remaining theoretical limit is the analog hole: a human manually re-typing text from another screen.)</p>
+        <ol>
+          <li><strong>Hardware (~$25):</strong> Adafruit Feather RP2040 with USB Type-A Host + ATECC608B STEMMA QT secure element + STEMMA QT cable.</li>
+          <li><strong>Wire inline:</strong> Plug your USB keyboard into the RP2040's USB-A port, and connect the RP2040's USB-C port to your computer.</li>
+          <li><strong>Attest:</strong> The RP2040 forwards normal USB HID keystrokes while hash-chaining every physical keypress and signing the root with the ATECC608B's non-exportable ECDSA key—upgrading the colophon from <code>local:</code> to <code>hardware:atecc608b+ml-dsa-65</code>.</li>
         </ol>
       </div>
     </details>
@@ -413,8 +426,37 @@
     }
 
     scrubber.addEventListener("input", () => {
+      stopPlay();
       replayBox.classList.add("visible");
       replayTo(parseInt(scrubber.value, 10));
+    });
+
+    const playBtn = document.getElementById("playBtn");
+    let playTimer = null;
+    function stopPlay() {
+      if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+      playBtn.textContent = "Play";
+    }
+    function stepPlay() {
+      let cur = parseInt(scrubber.value, 10);
+      if (cur >= sealedEvents.length) { stopPlay(); return; }
+      cur++;
+      scrubber.value = cur;
+      replayTo(cur);
+      const nextEv = sealedEvents[cur];
+      const delay = nextEv ? Math.min(Math.max(nextEv.dt_ms || 40, 15), 350) : 40;
+      playTimer = setTimeout(stepPlay, delay);
+    }
+    playBtn.addEventListener("click", () => {
+      if (playTimer) { stopPlay(); return; }
+      if (!sealedEvents.length) return;
+      replayBox.classList.add("visible");
+      if (parseInt(scrubber.value, 10) >= sealedEvents.length) {
+        scrubber.value = 0;
+        replayTo(0);
+      }
+      playBtn.textContent = "Pause";
+      stepPlay();
     });
 
     document.getElementById("sealBtn").addEventListener("click", async () => {
