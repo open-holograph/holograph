@@ -61,6 +61,21 @@ pub struct Stats {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DrandPulse {
+    pub round: u64,
+    pub randomness: String,
+    pub fetched_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionStart {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drand: Option<DrandPulse>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webauthn_start: Option<WebAuthnProof>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TsaAnchor {
     pub chunk_sha: String,
     pub tsa_token: String,
@@ -86,6 +101,8 @@ pub struct SealPayload {
     pub seismograph: String,
     pub stats: Stats,
     pub text_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_start: Option<SessionStart>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tsa_anchors: Vec<TsaAnchor>,
     pub version: String,
@@ -111,6 +128,8 @@ pub struct Colophon {
     pub chain_root: String,
     pub signature: String,
     pub pq_signature: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_start: Option<SessionStart>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tsa_token: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -504,6 +523,45 @@ pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String
     Ok(B64.encode(&out.stdout))
 }
 
+pub fn fetch_drand_latest() -> Result<DrandPulse> {
+    let out = Command::new("curl")
+        .args(["-sf", "--max-time", "6", "https://api.drand.sh/public/latest"])
+        .output()
+        .context("failed to run curl for drand beacon")?;
+    if !out.status.success() || out.stdout.is_empty() {
+        bail!("drand beacon fetch failed");
+    }
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    let round = v["round"].as_u64().ok_or_else(|| anyhow!("missing drand round"))?;
+    let randomness = v["randomness"]
+        .as_str()
+        .ok_or_else(|| anyhow!("missing drand randomness"))?
+        .to_string();
+    Ok(DrandPulse {
+        round,
+        randomness,
+        fetched_at_ms: now_ms(),
+    })
+}
+
+pub fn start_ref_name_for_file(rel_path: &str) -> String {
+    let clean = rel_path.trim_matches('/').replace('\\', "/");
+    format!("refs/compose-start/{clean}")
+}
+
+pub fn save_session_start(repo: &Path, rel_path: &str, start: &SessionStart) -> Result<String> {
+    let sha = hash_object_write(repo, &canonical_json(start)?)?;
+    run_git(&["update-ref", &start_ref_name_for_file(rel_path), &sha], repo, None)?;
+    Ok(sha)
+}
+
+pub fn load_session_start(repo: &Path, rel_path: &str) -> Option<SessionStart> {
+    let sha = get_ref(repo, &start_ref_name_for_file(rel_path))?;
+    cat_object(repo, &sha)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<SessionStart>(&b).ok())
+}
+
 pub fn tsa_ref_name_for_file(rel_path: &str) -> String {
     let clean = rel_path.trim_matches('/').replace('\\', "/");
     format!("refs/compose-tsa/{clean}")
@@ -562,10 +620,14 @@ pub fn seal_file(
         .into_iter()
         .filter(|a| chain_shas.contains(a.chunk_sha.as_str()))
         .collect();
+    let session_start = load_session_start(repo, rel_path);
 
     let text_sha256 = hex::encode(Sha256::digest(actual_text.as_bytes()));
     let created_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let attestation = if webauthn.is_some() {
+    let has_start_wa = session_start.as_ref().and_then(|s| s.webauthn_start.as_ref()).is_some();
+    let attestation = if webauthn.is_some() && has_start_wa {
+        "webauthn-2pt:ecdsa-p256+ml-dsa-65".to_string()
+    } else if webauthn.is_some() {
         "webauthn-enclave:ecdsa-p256+ml-dsa-65".to_string()
     } else {
         "local:ecdsa-p256+ml-dsa-65".to_string()
@@ -580,6 +642,7 @@ pub fn seal_file(
         seismograph: replayed.seismograph.clone(),
         stats: replayed.stats.clone(),
         text_sha256: text_sha256.clone(),
+        session_start: session_start.clone(),
         tsa_anchors: tsa_anchors.clone(),
         version: SPEC_VERSION.to_string(),
     };
@@ -620,6 +683,10 @@ pub fn seal_file(
     } else {
         String::new()
     };
+    let start_trailer = match &session_start {
+        Some(ss) => format!("Compose-Session-Start: {}\n", compress_b64(&canonical_json(ss)?)?),
+        None => String::new(),
+    };
     let webauthn_trailer = match &webauthn {
         Some(wa) => format!("Compose-WebAuthn: {}\n", compress_b64(&canonical_json(wa)?)?),
         None => String::new(),
@@ -637,7 +704,7 @@ pub fn seal_file(
         Compose-Seismograph: {}\n\
         Compose-Signature: {sig_b64}\n\
         Compose-PQ-Signature: {pq_sig_b64}\n\
-        {tsa_trailer}{anchors_trailer}{webauthn_trailer}",
+        {tsa_trailer}{anchors_trailer}{start_trailer}{webauthn_trailer}",
         s.keystrokes, s.deletions, s.pastes, s.external_edits, s.median_dwell_ms, s.duration_ms,
         replayed.seismograph
     );
@@ -663,6 +730,7 @@ pub fn seal_file(
         chain_root: head_sha,
         signature: sig_b64,
         pq_signature: pq_sig_b64,
+        session_start,
         tsa_token,
         tsa_anchors,
         webauthn,
@@ -715,6 +783,10 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
             bail!("TSA anchor {} is not part of the verified keystroke chain", a.chunk_sha);
         }
     }
+    let session_start: Option<SessionStart> = t
+        .get("Compose-Session-Start")
+        .and_then(|gz| decompress_b64(gz).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok());
     let webauthn: Option<WebAuthnProof> = t
         .get("Compose-WebAuthn")
         .and_then(|gz| decompress_b64(gz).ok())
@@ -729,6 +801,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         seismograph: t["Compose-Seismograph"].clone(),
         stats: replayed.stats.clone(),
         text_sha256: t["Compose-Text-SHA256"].clone(),
+        session_start: session_start.clone(),
         tsa_anchors: tsa_anchors.clone(),
         version: t["Compose-Spec"].clone(),
     };
@@ -773,6 +846,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         chain_root: chain_root.clone(),
         signature: t["Compose-Signature"].clone(),
         pq_signature: t.get("Compose-PQ-Signature").cloned().unwrap_or_default(),
+        session_start,
         tsa_token: t.get("Compose-TSA-Token").cloned(),
         tsa_anchors,
         webauthn,
@@ -812,6 +886,7 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
         seismograph: colophon.seismograph.clone(),
         stats: colophon.stats.clone(),
         text_sha256: colophon.text_sha256.clone(),
+        session_start: colophon.session_start.clone(),
         tsa_anchors: colophon.tsa_anchors.clone(),
         version: colophon.version.clone(),
     };

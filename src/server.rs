@@ -168,6 +168,41 @@ async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
 }
 
 #[derive(Deserialize)]
+struct SessionStartReq {
+    #[serde(default)]
+    use_drand: bool,
+    webauthn_start: Option<core::WebAuthnProof>,
+}
+
+async fn start_session(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+    Json(body): Json<SessionStartReq>,
+) -> Response {
+    let fname = safe_filename(&filename);
+    let drand = if body.use_drand {
+        core::fetch_drand_latest().ok()
+    } else {
+        None
+    };
+    let ss = core::SessionStart {
+        drand: drand.clone(),
+        webauthn_start: body.webauthn_start,
+    };
+    match core::save_session_start(&st.repo, &fname, &ss) {
+        Ok(sha) => Json(json!({ "start_sha": sha, "drand": drand })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+async fn get_drand() -> Response {
+    match core::fetch_drand_latest() {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => (StatusCode::BAD_GATEWAY, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
 struct SealReq {
     message: Option<String>,
     #[serde(default)]
@@ -301,9 +336,11 @@ pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
         .route("/", get(index))
         .route("/api/config", get(get_config))
         .route("/api/pubkey", get(get_pubkey))
+        .route("/api/drand", get(get_drand))
         .route("/api/docs", get(list_docs))
         .route("/api/doc/:filename", get(get_doc))
         .route("/ws/compose/:filename", get(ws_compose))
+        .route("/api/session-start/:filename", post(start_session))
         .route("/api/seal/:filename", post(seal_doc))
         .route("/api/reset/:filename", post(reset_to_sealed))
         .route("/api/export/:commit_sha", get(export_seal))

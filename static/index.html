@@ -359,6 +359,10 @@
           <div class="footer-links">
             <a id="keyBtn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key (.json)</a>
             <button id="resetBtn" data-hint="Discard unsealed changes and restore the latest sealed commit">Reset</button>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" data-hint="Anchor session start to drand beacon and seal to FreeTSA RFC 3161 (requires internet)">
+              <input id="timeSandwich" type="checkbox" style="accent-color:var(--ink);" />
+              <span>UTC sandwich</span>
+            </label>
           </div>
           <span>Ctrl+S to seal</span>
         </div>
@@ -606,7 +610,35 @@
       refreshDocList();
     }
 
+    const timeSandwichChk = document.getElementById("timeSandwich");
+    let sessionAnchored = false;
+
+    async function anchorSessionStart(filename) {
+      if (sessionAnchored) return;
+      const useDrand = timeSandwichChk.checked;
+      if (!useDrand && !passkeyCredId) return;
+      sessionAnchored = true;
+      let drand = null;
+      if (useDrand) {
+        try { drand = await fetch("/api/drand").then(r => r.ok ? r.json() : null); } catch {}
+      }
+      let waStart = null;
+      if (passkeyCredId) {
+        try {
+          const seed = drand ? `drand:${drand.round}:${drand.randomness}` : `start:${filename}:${Date.now()}`;
+          waStart = await signWithPasskey(seed);
+        } catch {}
+      }
+      await fetch(`/api/session-start/${encodeURIComponent(filename)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ use_drand: useDrand, webauthn_start: waStart })
+      }).catch(() => {});
+    }
+
     editor.addEventListener("input", () => {
+      if (!sessionAnchored && (timeSandwichChk.checked || passkeyCredId)) {
+        anchorSessionStart(docNameInput.value.trim() || "essay.md");
+      }
       const now = performance.now();
       const dt = lastEventTs ? Math.round(now - lastEventTs) : 0;
       lastEventTs = now;
@@ -704,15 +736,17 @@
         const name = docNameInput.value.trim() || "essay.md";
         const res = await fetch(`/api/seal/${encodeURIComponent(name)}`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: `Seal ${name}`, webauthn })
+          body: JSON.stringify({ message: `Seal ${name}`, timestamp: timeSandwichChk.checked, webauthn })
         });
         const data = await res.json();
         if (!res.ok) { alert(data.detail || "Seal failed"); return; }
         const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
         const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
         const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
+        const drandTag = c.session_start && c.session_start.drand ? ` · drand#${c.session_start.drand.round}` : "";
+        const tsaTag = c.tsa_token ? " · RFC3161" : "";
         specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps}${dwell} · <strong>${secs}s</strong>`;
-        specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
+        specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation}${drandTag}${tsaTag} · verified`;
         statusProof.textContent = `■ sealed · ${c.commit.slice(0, 8)} · verified`;
         lastSealedCommit = c.commit; updateDownloadHref();
         sealedEvents = data.events || [];
@@ -731,7 +765,7 @@
       docNameInput.value = `draft-${ts}.md`;
       statusPath.innerHTML = `<strong>${docNameInput.value}</strong> (unsaved)`;
       statusProof.textContent = "□ new · unsealed";
-      editor.value = ""; prevText = ""; lastEventTs = 0; pendingEvents = [];
+      editor.value = ""; prevText = ""; lastEventTs = 0; pendingEvents = []; sessionAnchored = false;
       colophonEl.classList.remove("visible");
       connect(docNameInput.value); editor.focus();
     });
