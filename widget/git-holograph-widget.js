@@ -1,12 +1,12 @@
 /**
- * git-compose-widget.js — Zero-dependency drop-in web colophon & replay widget.
+ * git-holograph-widget.js — Zero-dependency drop-in web colophon & replay widget.
  *
  * Usage (any webpage):
- *   <div data-git-compose="path/to/essay.proof.md"></div>
- *   <script src="git-compose-widget.js"></script>
+ *   <div data-git-holograph="path/to/essay.proof.md"></div>
+ *   <script src="git-holograph-widget.js"></script>
  *
  * Or simply include the <!-- proof-of-composition/0.2-pq { ... } --> comment
- * anywhere in your page HTML alongside <div data-git-compose></div>.
+ * anywhere in your page HTML alongside <div data-git-holograph></div>.
  */
 (function () {
   const SPEC = "proof-of-composition/0.2-pq";
@@ -167,9 +167,9 @@
   }
 
   async function init() {
-    const hosts = document.querySelectorAll("[data-git-compose]");
+    const hosts = document.querySelectorAll("[data-git-holograph]");
     for (const host of hosts) {
-      const src = host.getAttribute("data-git-compose");
+      const src = host.getAttribute("data-git-holograph");
       let colophon = null;
       if (src) {
         const txt = await fetch(src).then((r) => r.text());

@@ -43,7 +43,7 @@ git holograph checkpoint essay.md
 Include `widget/git-holograph-widget.js` on any webpage to render a client-side verified colophon, cadence seismograph, and keystroke replay scrubber:
 
 ```html
-<div data-git-compose="./essay.proof.md"></div>
+<div data-git-holograph="./essay.proof.md"></div>
 <script src="./widget/git-holograph-widget.js"></script>
 ```
 

@@ -15,7 +15,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Initialize git-compose keys in the current repository
+    /// Initialize git-holograph keys in the current repository
     Init {
         #[arg(long, default_value = "tom")]
         author: String,
