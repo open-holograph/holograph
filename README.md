@@ -7,9 +7,6 @@ Local software and hardware verification of written text via git.
 In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, dwell times) natively inside `.git/objects/` (`refs/compose/*`), signs them into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file verifiable offline.
 
 Rather than relying on post-hoc AI detectors, it records the composition process itself. This produces a verifiable artifact that is costly to fake in software, and prepares the ground for **hardware-attested signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
-
-Single 1.6 MB Rust binary. No database, no external services, no build step. Just Git and `git-holograph`.
-
 ---
 
 ## Local Installation
