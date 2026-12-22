@@ -763,7 +763,7 @@
       updateVerifyId();
       const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
       vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
-      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${data.verified ? "verified" : "INVALID"}`;
+      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${data.verified ? "intact" : "INVALID"}`;
       if (!data.verified) {
         const reasons = [];
         if (!data.text_ok) reasons.push("text modified");

@@ -64,10 +64,16 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 ---
 
-## Threat Model & Hardware Notary
+## Threat Model & Limits
 
-- **Software mode** proves wall-clock time spent, revision continuity, and post-seal integrity-defeating copy-paste and post-hoc tampering-but cannot stop OS/browser automation (e.g. Playwright, `xdotool`) from scripting synthetic keystrokes.
-- **Hardware mode** closes that gap by placing a tiny inline USB dongle between your keyboard and computer. Every physical keypress is hash-chained and signed in silicon *before* it reaches the OS-leaving only the analog hole (manually re-typing text from another screen).
+`git-holograph` is a **voluntary colophon and high-craft social signal**, not adversarial-grade anti-cheat proof. Every layer has clear, honest boundaries:
+
+| Layer / Limit | What It Protects Against | What It Cannot Stop |
+| :--- | :--- | :--- |
+| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. | OS/browser automation (`Playwright`, `xdotool`) or local clock manipulation (offline timestamps are self-reported unless anchored to an external RFC 3161 TSA). |
+| **DIY Hardware (RP2350-USB-A)** | PC-side software spoofing and key extraction once locked in OTP. | A dishonest owner flashing custom firmware (requires factory-locked Secure Boot + CA attestation) or plugging a second microcontroller into the USB-A port to emulate a keyboard (requires embedding inside the switch matrix). |
+| **Privacy** | Full keystroke replay (`events_gz`) is **off by default** so deleted drafts never leak. | Keystroke cadence (`seismograph`) can still act as a coarse behavioral fingerprint. |
+| **The Analog Hole** | Raises the cost of forgery from 0.5 seconds to real typing time. | A human manually re-typing AI output from another screen. |
 
 ### Hardware Setup (~£10, Zero Soldering)
 1. **Buy**: **Waveshare RP2350-USB-A** (mini RP2350A board with onboard USB-C Device, USB-A PIO-USB Host, hardware SHA-256, and OTP key storage) + a USB-C data cable. *(Add a USB-C Female → USB-A Male adapter if your keyboard is USB-C.)*
