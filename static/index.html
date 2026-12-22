@@ -177,9 +177,9 @@
 
     <div class="bar">
       <div class="bar-left">
-        <input id="docName" class="doc-name" value="essay.md" spellcheck="false" />
+        <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
+        <datalist id="docList"></datalist>
         <button id="newBtn">New</button>
-        <button id="loadBtn">Open</button>
         <button id="uploadBtn">Upload</button>
         <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
       </div>
@@ -259,6 +259,18 @@
       pendingEvents = [];
     }
 
+    async function refreshDocList() {
+      const res = await fetch("/api/docs");
+      const data = await res.json();
+      const dl = document.getElementById("docList");
+      dl.innerHTML = "";
+      for (const f of (data.files || [])) {
+        const opt = document.createElement("option");
+        opt.value = f;
+        dl.appendChild(opt);
+      }
+    }
+
     async function loadDoc() {
       const name = docNameInput.value.trim() || "essay.md";
       const res = await fetch(`/api/doc/${encodeURIComponent(name)}`);
@@ -270,6 +282,7 @@
       pendingEvents = [];
       colophonEl.classList.remove("visible");
       connect(data.file);
+      refreshDocList();
     }
 
     editor.addEventListener("paste", () => { isPaste = true; });
@@ -387,7 +400,7 @@
       colophonEl.classList.add("visible");
     });
 
-    document.getElementById("loadBtn").addEventListener("click", loadDoc);
+    docNameInput.addEventListener("change", loadDoc);
     document.getElementById("newBtn").addEventListener("click", () => {
       const ts = new Date().toISOString().slice(11, 19).replace(/:/g, "");
       docNameInput.value = `draft-${ts}.md`;

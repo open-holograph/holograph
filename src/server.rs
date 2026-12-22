@@ -69,6 +69,25 @@ async fn get_pubkey(State(st): State<Arc<AppState>>, headers: HeaderMap) -> Resp
     }
 }
 
+async fn list_docs(State(st): State<Arc<AppState>>) -> Json<Value> {
+    let mut files: Vec<String> = fs::read_dir(&st.repo)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("md") {
+                p.file_name().and_then(|n| n.to_str()).map(|s| s.to_string())
+            } else {
+                None
+            }
+        })
+        .collect();
+    files.sort();
+    Json(json!({ "files": files }))
+}
+
 async fn get_doc(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Json<Value> {
     let fname = safe_filename(&filename);
     let fpath = st.repo.join(&fname);
@@ -188,6 +207,7 @@ pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
         .route("/", get(index))
         .route("/api/config", get(get_config))
         .route("/api/pubkey", get(get_pubkey))
+        .route("/api/docs", get(list_docs))
         .route("/api/doc/:filename", get(get_doc))
         .route("/ws/compose/:filename", get(ws_compose))
         .route("/api/seal/:filename", post(seal_doc))
