@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>git-compose</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, sans-serif; border-radius: 0; }
+    html, body {
+      background: #111111;
+      color: #f0f0f0;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 20px 16px 40px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid #4a4a4a;
+      background: #181818;
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    .bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    input.doc-name {
+      background: #111111;
+      color: #f0f0f0;
+      border: 1px solid #4a4a4a;
+      padding: 4px 8px;
+      font-size: 12px;
+      width: 160px;
+      outline: none;
+    }
+    input.doc-name:focus { border-color: #f0f0f0; }
+    button, a.btn {
+      background: #181818;
+      color: #f0f0f0;
+      border: 1px solid #4a4a4a;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button:hover, a.btn:hover { background: #262626; border-color: #8a8a8a; }
+    button.primary {
+      background: #f0f0f0;
+      color: #111111;
+      border-color: #f0f0f0;
+      font-weight: 500;
+    }
+    button.primary:hover { background: #d4d4d4; }
+    textarea.editor {
+      width: 100%;
+      min-height: 58vh;
+      background: #181818;
+      color: #f0f0f0;
+      border: 1px solid #4a4a4a;
+      padding: 18px 20px;
+      font-size: 15px;
+      line-height: 1.65;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.editor:focus { border-color: #8a8a8a; }
+    .colophon {
+      display: none;
+      border: 1px solid #4a4a4a;
+      background: #181818;
+      padding: 12px 14px;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .colophon.visible { display: flex; }
+    .spec-line {
+      font-size: 11px;
+      color: #a8a8a8;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .spec-line strong { color: #f0f0f0; font-weight: 500; }
+    canvas#seismograph {
+      width: 100%;
+      height: 44px;
+      background: #111111;
+      border: 1px solid #333333;
+      display: block;
+    }
+    .replay-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: #a8a8a8;
+    }
+    .replay-bar input[type="range"] {
+      flex: 1;
+      accent-color: #f0f0f0;
+    }
+    .replay-box {
+      display: none;
+      background: #111111;
+      border: 1px solid #333333;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      color: #d4d4d4;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .replay-box.visible { display: block; }
+    .how {
+      border: 1px solid #333333;
+      background: #141414;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: #a8a8a8;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .how-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: #f0f0f0;
+    }
+    .how ol {
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .how strong { color: #e0e0e0; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="bar">
+      <div class="bar-left">
+        <input id="docName" class="doc-name" value="essay.md" spellcheck="false" />
+        <button id="loadBtn">Open</button>
+        <button id="uploadBtn">Upload</button>
+        <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
+      </div>
+      <div class="bar-right">
+        <button id="sealBtn" class="primary">Seal</button>
+        <a class="btn" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
+      </div>
+    </div>
+
+    <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
+
+    <div id="colophon" class="colophon">
+      <div class="spec-line">
+        <span id="specStats"></span>
+        <span id="specCommit"></span>
+      </div>
+      <canvas id="seismograph" width="680" height="44"></canvas>
+      <div class="replay-bar">
+        <span>Replay</span>
+        <input id="scrubber" type="range" min="0" max="0" value="0" />
+        <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
+      </div>
+      <div id="replayBox" class="replay-box"></div>
+    </div>
+
+    <div class="how">
+      <div class="how-title">How git-compose works</div>
+      <ol>
+        <li><strong>Write normally:</strong> Type in the canvas above. Keystrokes and millisecond timings stream live to the server and are stored as immutable, hash-chained blobs inside <code>.git/objects/</code> (<code>refs/compose/*</code>).</li>
+        <li><strong>Seal a draft:</strong> Click <strong>Seal</strong> to replay the entire keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204).</li>
+        <li><strong>Export &amp; verify anywhere:</strong> Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to your computer. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, draws the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    const editor = document.getElementById("editor");
+    const docNameInput = document.getElementById("docName");
+    const colophonEl = document.getElementById("colophon");
+    const specStats = document.getElementById("specStats");
+    const specCommit = document.getElementById("specCommit");
+    const canvas = document.getElementById("seismograph");
+    const scrubber = document.getElementById("scrubber");
+    const replayBox = document.getElementById("replayBox");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    let ws = null;
+    let prevText = "";
+    let lastEventTs = 0;
+    let pendingEvents = [];
+    let flushTimer = null;
+    let isPaste = false;
+    let sealedEvents = [];
+
+    function connect(filename) {
+      if (ws) ws.close();
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/compose/${encodeURIComponent(filename)}`);
+    }
+
+    function flush() {
+      if (!pendingEvents.length || !ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "chunk", events: pendingEvents }));
+      pendingEvents = [];
+    }
+
+    async function loadDoc() {
+      const name = docNameInput.value.trim() || "essay.md";
+      const res = await fetch(`/api/doc/${encodeURIComponent(name)}`);
+      const data = await res.json();
+      docNameInput.value = data.file;
+      editor.value = data.text || "";
+      prevText = editor.value;
+      lastEventTs = 0;
+      pendingEvents = [];
+      colophonEl.classList.remove("visible");
+      connect(data.file);
+    }
+
+    editor.addEventListener("paste", () => { isPaste = true; });
+
+    editor.addEventListener("input", () => {
+      const now = performance.now();
+      const dt = lastEventTs ? Math.round(now - lastEventTs) : 0;
+      lastEventTs = now;
+
+      const cur = editor.value;
+      // Compute minimal diff between prevText and cur
+      let start = 0;
+      while (start < prevText.length && start < cur.length && prevText[start] === cur[start]) start++;
+      let endPrev = prevText.length;
+      let endCur = cur.length;
+      while (endPrev > start && endCur > start && prevText[endPrev - 1] === cur[endCur - 1]) {
+        endPrev--;
+        endCur--;
+      }
+
+      const delLen = endPrev - start;
+      const insText = cur.slice(start, endCur);
+
+      if (delLen > 0) {
+        pendingEvents.push({ op: "del", pos: start, len: delLen, dt_ms: dt });
+      }
+      if (insText.length > 0) {
+        const op = (isPaste || insText.length > 12) ? "paste" : "ins";
+        pendingEvents.push({ op, pos: start, text: insText, dt_ms: delLen > 0 ? 0 : dt });
+      }
+      isPaste = false;
+      prevText = cur;
+
+      clearTimeout(flushTimer);
+      if (pendingEvents.length >= 20) {
+        flush();
+      } else {
+        flushTimer = setTimeout(flush, 600);
+      }
+    });
+
+    function drawSeismograph(raw) {
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.fillStyle = "#111111";
+      ctx.fillRect(0, 0, w, h);
+      const mid = h / 2;
+      ctx.strokeStyle = "#2b2b2b";
+      ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+
+      if (!raw || !raw.length) return;
+      const totalDt = raw.reduce((a, b) => a + Math.min(b[0], 3000), 0) || 1;
+      let acc = 0;
+      for (const [dt, op] of raw) {
+        acc += Math.min(dt, 3000);
+        const x = (acc / totalDt) * (w - 8) + 4;
+        if (op === 1) {
+          ctx.strokeStyle = "#e0e0e0";
+          ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid - 14); ctx.stroke();
+        } else if (op === -1) {
+          ctx.strokeStyle = "#7a7a7a";
+          ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid + 14); ctx.stroke();
+        } else if (op === 2) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(x - 2, 4, 4, h - 8);
+        }
+      }
+    }
+
+    function replayTo(n) {
+      let buf = "";
+      for (let i = 0; i < n && i < sealedEvents.length; i++) {
+        const ev = sealedEvents[i];
+        if (ev.op === "ins" || ev.op === "paste") {
+          buf = buf.slice(0, ev.pos) + ev.text + buf.slice(ev.pos);
+        } else if (ev.op === "del") {
+          buf = buf.slice(0, ev.pos) + buf.slice(ev.pos + ev.len);
+        }
+      }
+      replayBox.textContent = buf;
+    }
+
+    scrubber.addEventListener("input", () => {
+      replayBox.classList.add("visible");
+      replayTo(parseInt(scrubber.value, 10));
+    });
+
+    document.getElementById("sealBtn").addEventListener("click", async () => {
+      flush();
+      await new Promise(r => setTimeout(r, 250));
+      const name = docNameInput.value.trim() || "essay.md";
+      const res = await fetch(`/api/seal/${encodeURIComponent(name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: `Seal ${name}` })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || "Seal failed");
+        return;
+      }
+      const c = data.colophon;
+      const s = c.stats;
+      const secs = (s.duration_ms / 1000).toFixed(1);
+      specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
+      specCommit.textContent = `${c.commit.slice(0, 8)} · ${c.attestation} · verified`;
+      downloadBtn.href = `/api/export/${c.commit}`;
+      sealedEvents = data.events || [];
+      scrubber.max = sealedEvents.length;
+      scrubber.value = sealedEvents.length;
+      replayBox.classList.remove("visible");
+      drawSeismograph(data.seismograph_raw);
+      colophonEl.classList.add("visible");
+    });
+
+    document.getElementById("loadBtn").addEventListener("click", loadDoc);
+
+    const fileInput = document.getElementById("fileInput");
+    document.getElementById("uploadBtn").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const content = await f.text();
+      const res = await fetch("/api/verify-file", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content })
+      });
+      const data = await res.json();
+      docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
+      editor.value = data.text || "";
+      prevText = editor.value;
+      if (data.has_proof) {
+        const c = data.colophon;
+        const s = c.stats;
+        const secs = (s.duration_ms / 1000).toFixed(1);
+        const status = data.verified ? "verified" : "TAMPERED / INVALID";
+        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
+        specCommit.textContent = `${(c.commit || "").slice(0, 8)} · ${c.attestation} · ${status}`;
+        drawSeismograph(data.seismograph_raw);
+        sealedEvents = data.events || [];
+        scrubber.max = sealedEvents.length;
+        scrubber.value = sealedEvents.length;
+        replayBox.classList.remove("visible");
+        colophonEl.classList.add("visible");
+      } else {
+        colophonEl.classList.remove("visible");
+      }
+      fileInput.value = "";
+    });
+
+    loadDoc();
+  </script>
+</body>
+</html>
