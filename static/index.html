@@ -280,6 +280,10 @@
       <div class="replay-bar">
         <button id="playBtn">Play</button>
         <input id="scrubber" type="range" min="0" max="0" value="0" />
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;" title="Opt-in: embeds full keystroke history including deleted drafts">
+          <input id="includeReplay" type="checkbox" style="accent-color:#f0f0f0;" />
+          <span>Include replay</span>
+        </label>
         <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
       </div>
       <div id="replayBox" class="replay-box"></div>
@@ -346,6 +350,14 @@
     const scrubber = document.getElementById("scrubber");
     const replayBox = document.getElementById("replayBox");
     const downloadBtn = document.getElementById("downloadBtn");
+    const includeReplayChk = document.getElementById("includeReplay");
+    let lastSealedCommit = "";
+    function updateDownloadHref() {
+      if (!lastSealedCommit) return;
+      const q = includeReplayChk.checked ? "?include_replay=true" : "";
+      downloadBtn.href = `/api/export/${lastSealedCommit}${q}`;
+    }
+    includeReplayChk.addEventListener("change", updateDownloadHref);
 
     let ws = null;
     let prevText = "";
@@ -560,7 +572,8 @@
         statusProof.textContent = `■ sealed · ${c.commit.slice(0, 8)} · verified`;
         tamperBanner.classList.remove("visible");
         colophonEl.classList.remove("invalid");
-        downloadBtn.href = `/api/export/${c.commit}`;
+        lastSealedCommit = c.commit;
+        updateDownloadHref();
         sealedEvents = data.events || [];
         scrubber.max = sealedEvents.length;
         scrubber.value = sealedEvents.length;

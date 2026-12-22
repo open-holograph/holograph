@@ -2,7 +2,7 @@ use crate::core;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        Path as AxumPath, State,
+        Path as AxumPath, Query, State,
     },
     http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
@@ -192,11 +192,18 @@ async fn seal_doc(
     }
 }
 
+#[derive(Deserialize)]
+struct ExportQuery {
+    #[serde(default)]
+    include_replay: bool,
+}
+
 async fn export_seal(
     State(st): State<Arc<AppState>>,
     AxumPath(commit_sha): AxumPath<String>,
+    Query(q): Query<ExportQuery>,
 ) -> Response {
-    match core::export_proof_md(&st.repo, &commit_sha) {
+    match core::export_proof_md(&st.repo, &commit_sha, q.include_replay) {
         Ok(md) => {
             let short = &commit_sha[..commit_sha.len().min(8)];
             (

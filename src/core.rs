@@ -607,8 +607,11 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
     Ok((colophon, replayed))
 }
 
-pub fn export_proof_md(repo: &Path, commit_ref: &str) -> Result<String> {
-    let (colophon, replayed) = verify_commit(repo, commit_ref)?;
+pub fn export_proof_md(repo: &Path, commit_ref: &str, include_replay: bool) -> Result<String> {
+    let (mut colophon, replayed) = verify_commit(repo, commit_ref)?;
+    if !include_replay {
+        colophon.events_gz = None;
+    }
     let json_pretty = serde_json::to_string_pretty(&colophon)?;
     Ok(format!(
         "{}\n\n---\n<!-- {SPEC_VERSION}\n{json_pretty}\n-->\n",

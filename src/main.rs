@@ -37,6 +37,9 @@ enum Commands {
     Export {
         #[arg(default_value = "HEAD")]
         commit: String,
+        /// Include full keystroke replay (exposes deleted drafts)
+        #[arg(long, default_value_t = false)]
+        include_replay: bool,
     },
     /// Export author public key bundle JSON (for .well-known)
     Pubkey {
@@ -74,8 +77,8 @@ async fn main() -> Result<()> {
             let (colophon, _) = core::verify_commit(&cwd, &commit)?;
             println!("{}", serde_json::to_string_pretty(&colophon)?);
         }
-        Commands::Export { commit } => {
-            print!("{}", core::export_proof_md(&cwd, &commit)?);
+        Commands::Export { commit, include_replay } => {
+            print!("{}", core::export_proof_md(&cwd, &commit, include_replay)?);
         }
         Commands::Pubkey { author } => {
             let v = core::export_identity_json(&cwd, &author)?;
