@@ -1,6 +1,6 @@
 # git-compose
 
-> *"Structure has no distinct content; it is content itself."* — Claude Lévi-Strauss
+> *"That which withers in the age of mechanical reproduction is the aura of the work of art."* — Walter Benjamin
 
 A lightweight, local-first **Proof-of-Composition** writing instrument and Git extension.
 

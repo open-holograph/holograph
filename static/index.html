@@ -171,13 +171,14 @@
 <body>
   <div class="shell">
     <div class="intro">
-      <div class="intro-quote">"Structure has no distinct content; it is content itself." — Claude Lévi-Strauss</div>
-      <div class="intro-sub">git-compose — a local writing instrument that records the provenance of composition inside .git.</div>
+      <div class="intro-sub">git-compose: local software &amp; hardware verification of written text via git.</div>
+      <div class="intro-quote" id="introQuote">"That which withers in the age of mechanical reproduction is the aura of the work of art." — Walter Benjamin</div>
     </div>
 
     <div class="bar">
       <div class="bar-left">
         <input id="docName" class="doc-name" value="essay.md" spellcheck="false" />
+        <button id="newBtn">New</button>
         <button id="loadBtn">Open</button>
         <button id="uploadBtn">Upload</button>
         <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
@@ -207,9 +208,9 @@
     <div class="how">
       <div class="how-title">How git-compose works</div>
       <ol>
-        <li><strong>Write locally:</strong> Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>). Nothing leaves your machine.</li>
-        <li><strong>Seal a draft:</strong> Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
-        <li><strong>Export &amp; verify offline:</strong> Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
+        <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
+        <li>Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
+        <li>Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
       </ol>
     </div>
   </div>
@@ -387,6 +388,17 @@
     });
 
     document.getElementById("loadBtn").addEventListener("click", loadDoc);
+    document.getElementById("newBtn").addEventListener("click", () => {
+      const ts = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+      docNameInput.value = `draft-${ts}.md`;
+      editor.value = "";
+      prevText = "";
+      lastEventTs = 0;
+      pendingEvents = [];
+      colophonEl.classList.remove("visible");
+      connect(docNameInput.value);
+      editor.focus();
+    });
 
     const fileInput = document.getElementById("fileInput");
     document.getElementById("uploadBtn").addEventListener("click", () => fileInput.click());
