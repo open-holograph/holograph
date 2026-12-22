@@ -256,6 +256,32 @@ struct VerifyFileReq {
     content: String,
 }
 
+#[derive(Deserialize)]
+struct UploadReq {
+    content: String,
+}
+
+async fn upload_doc(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+    Json(body): Json<UploadReq>,
+) -> Response {
+    let fname = safe_filename(&filename);
+    let marker = format!("\n\n---\n<!-- {}\n", core::SPEC_VERSION);
+    let clean_text = body.content.split(&marker).next().unwrap_or(&body.content);
+    let fpath = st.repo.join(&fname);
+    if let Err(e) = fs::write(&fpath, clean_text) {
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"detail": e.to_string()}))).into_response();
+    }
+    let _ = core::checkpoint_external(&st.repo, &fname);
+    let abs_path = fs::canonicalize(&st.repo)
+        .unwrap_or_else(|_| st.repo.clone())
+        .join(&fname)
+        .display()
+        .to_string();
+    Json(json!({ "file": fname, "abs_path": abs_path, "text": clean_text })).into_response()
+}
+
 async fn verify_uploaded_file(Json(body): Json<VerifyFileReq>) -> Response {
     match core::verify_proof_md_content(&body.content) {
         Ok(v) => Json(v).into_response(),
@@ -277,6 +303,7 @@ pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
         .route("/api/seal/:filename", post(seal_doc))
         .route("/api/reset/:filename", post(reset_to_sealed))
         .route("/api/export/:commit_sha", get(export_seal))
+        .route("/api/upload/:filename", post(upload_doc))
         .route("/api/verify-file", post(verify_uploaded_file))
         .with_state(st);
 

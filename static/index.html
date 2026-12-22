@@ -291,8 +291,11 @@
           <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
           <datalist id="docList"></datalist>
           <button id="newBtn" data-hint="Start a new blank draft in this .git repository">New</button>
-          <button id="uploadBtn" data-hint="Inspect and verify an existing .proof.md file (read-only)">Upload</button>
-          <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
+          <button id="uploadBtn" data-hint="Upload a .md or .txt file into this repo to continue editing">Upload</button>
+          <button id="validateBtn" data-hint="Validate a .proof.md file (read-only) and optionally check against an author's .json key">Validate</button>
+          <input id="uploadInput" type="file" accept=".md,.txt" style="display:none" />
+          <input id="validateInput" type="file" accept=".md,.txt" style="display:none" />
+          <input id="authorKeyInput" type="file" accept=".json" style="display:none" />
         </div>
         <div class="bar-right">
           <a id="keyBtn" class="btn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key</a>
@@ -327,6 +330,7 @@
           <span>Include replay</span>
         </label>
         <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
+        <button id="compareKeyBtn" style="display:none" data-hint="Load an author's git-holograph.json key to verify identity">Check key .json</button>
       </div>
       <div id="replayBox" class="replay-box"></div>
     </div>
@@ -654,9 +658,43 @@
       editor.focus();
     });
 
-    const fileInput = document.getElementById("fileInput");
-    document.getElementById("uploadBtn").addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", async (e) => {
+    const uploadInput = document.getElementById("uploadInput");
+    const validateInput = document.getElementById("validateInput");
+    const authorKeyInput = document.getElementById("authorKeyInput");
+    const compareKeyBtn = document.getElementById("compareKeyBtn");
+    let validatedColophon = null;
+
+    document.getElementById("uploadBtn").addEventListener("click", () => uploadInput.click());
+    uploadInput.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const content = await f.text();
+      const targetName = f.name.replace(/\.proof\.md$/, ".md");
+      const res = await fetch(`/api/upload/${encodeURIComponent(targetName)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content })
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.detail || "Upload failed"); return; }
+      docNameInput.value = data.file;
+      statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
+      statusProof.textContent = "□ uploaded (ext checkpoint) · unsealed";
+      editor.readOnly = false;
+      sealBtn.disabled = false;
+      compareKeyBtn.style.display = "none";
+      downloadBtn.style.display = "inline-block";
+      editor.value = data.text || "";
+      prevText = editor.value;
+      pendingEvents = [];
+      colophonEl.classList.remove("visible");
+      connect(data.file);
+      refreshDocList();
+      uploadInput.value = "";
+    });
+
+    document.getElementById("validateBtn").addEventListener("click", () => validateInput.click());
+    validateInput.addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
       const content = await f.text();
@@ -667,12 +705,13 @@
       });
       const data = await res.json();
       docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
-      statusPath.innerHTML = `<strong>inspecting: ${f.name}</strong> (read-only)`;
-      statusProof.textContent = data.has_proof ? (data.verified ? "■ uploaded proof · verified" : "× uploaded proof · INVALID") : "□ uploaded plain text · read-only";
+      statusPath.innerHTML = `<strong>validating: ${f.name}</strong> (read-only)`;
+      statusProof.textContent = data.has_proof ? (data.verified ? "■ validated · verified" : "× validated · INVALID") : "□ no proof block found";
       editor.readOnly = true;
       sealBtn.disabled = true;
       editor.value = data.text || "";
       prevText = editor.value;
+      validatedColophon = data.has_proof ? data.colophon : null;
       if (data.has_proof) {
         const c = data.colophon;
         const s = c.stats;
@@ -680,6 +719,9 @@
         const status = data.verified ? "verified" : "INVALID";
         specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
         specCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${status}`;
+        downloadBtn.style.display = "none";
+        compareKeyBtn.style.display = "inline-block";
+        compareKeyBtn.textContent = "Check key .json";
         if (!data.verified) {
           const reasons = [];
           if (!data.text_ok) reasons.push("text modified");
@@ -701,7 +743,26 @@
       } else {
         colophonEl.classList.remove("visible");
       }
-      fileInput.value = "";
+      validateInput.value = "";
+    });
+
+    compareKeyBtn.addEventListener("click", () => authorKeyInput.click());
+    authorKeyInput.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f || !validatedColophon) return;
+      try {
+        const k = JSON.parse(await f.text());
+        if (k.fingerprint && k.fingerprint === validatedColophon.fingerprint) {
+          statusProof.textContent = `■ key matched (${k.author || f.name})`;
+          compareKeyBtn.textContent = `■ ${k.author || f.name}`;
+        } else {
+          statusProof.textContent = `× key mismatch (expected fp:${k.fingerprint || "?"})`;
+          compareKeyBtn.textContent = "× Mismatch";
+        }
+      } catch {
+        alert("Invalid key .json file");
+      }
+      authorKeyInput.value = "";
     });
 
     fetch("/api/config").then(r => r.json()).then(cfg => {
