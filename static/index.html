@@ -398,6 +398,8 @@
       const data = await res.json();
       docNameInput.value = data.file;
       statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
+      editor.readOnly = false;
+      sealBtn.disabled = false;
       editor.value = data.text || "";
       prevText = editor.value;
       lastEventTs = 0;
@@ -577,7 +579,9 @@
       const ts = new Date().toISOString().slice(11, 19).replace(/:/g, "");
       docNameInput.value = `draft-${ts}.md`;
       statusPath.innerHTML = `<strong>${docNameInput.value}</strong> (unsaved)`;
-      statusProof.textContent = "new · unsealed";
+      statusProof.textContent = "□ new · unsealed";
+      editor.readOnly = false;
+      sealBtn.disabled = false;
       editor.value = "";
       prevText = "";
       lastEventTs = 0;
@@ -600,8 +604,10 @@
       });
       const data = await res.json();
       docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
-      statusPath.innerHTML = `<strong>uploaded: ${f.name}</strong>`;
-      statusProof.textContent = data.has_proof ? (data.verified ? "■ uploaded proof · verified" : "× uploaded proof · INVALID") : "□ uploaded plain text · unsealed";
+      statusPath.innerHTML = `<strong>inspecting: ${f.name}</strong> (read-only)`;
+      statusProof.textContent = data.has_proof ? (data.verified ? "■ uploaded proof · verified" : "× uploaded proof · INVALID") : "□ uploaded plain text · read-only";
+      editor.readOnly = true;
+      sealBtn.disabled = true;
       editor.value = data.text || "";
       prevText = editor.value;
       if (data.has_proof) {
