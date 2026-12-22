@@ -512,13 +512,21 @@
       }
     });
 
+    let lastSeismoRaw = [];
     function drawSeismograph(raw) {
+      lastSeismoRaw = raw || [];
+      const cs = getComputedStyle(document.documentElement);
+      const cBg = cs.getPropertyValue("--bg").trim() || "#111111";
+      const cRule = cs.getPropertyValue("--border").trim() || "#333333";
+      const cInk = cs.getPropertyValue("--ink").trim() || "#eeeeee";
+      const cMuted = cs.getPropertyValue("--ink-2").trim() || "#888888";
+
       const ctx = canvas.getContext("2d");
       const w = canvas.width, h = canvas.height;
-      ctx.fillStyle = "#111111";
+      ctx.fillStyle = cBg;
       ctx.fillRect(0, 0, w, h);
       const mid = h / 2;
-      ctx.strokeStyle = "#2b2b2b";
+      ctx.strokeStyle = cRule;
       ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
 
       if (!raw || !raw.length) return;
@@ -528,13 +536,13 @@
         acc += Math.min(dt, 3000);
         const x = (acc / totalDt) * (w - 8) + 4;
         if (op === 1) {
-          ctx.strokeStyle = "#e0e0e0";
+          ctx.strokeStyle = cInk;
           ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid - 14); ctx.stroke();
         } else if (op === -1) {
-          ctx.strokeStyle = "#7a7a7a";
+          ctx.strokeStyle = cMuted;
           ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid + 14); ctx.stroke();
         } else if (op === 2) {
-          ctx.fillStyle = "#ffffff";
+          ctx.fillStyle = cInk;
           ctx.fillRect(x - 2, 4, 4, h - 8);
         }
       }
@@ -767,6 +775,7 @@
         else document.documentElement.setAttribute("data-theme", lower);
         btn.textContent = m;
         localStorage.setItem("holograph-theme", m);
+        if (lastSeismoRaw.length) drawSeismograph(lastSeismoRaw);
       }
       const saved = localStorage.getItem("holograph-theme") || "System";
       const norm = modes.find(x => x.toLowerCase() === saved.toLowerCase()) || "System";
@@ -776,6 +785,13 @@
         apply(modes[(modes.indexOf(cur) + 1) % modes.length]);
       });
     })();
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!sealBtn.disabled) sealBtn.click();
+      }
+    });
 
     loadDoc();
   </script>
