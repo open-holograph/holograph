@@ -198,6 +198,35 @@ struct ExportQuery {
     include_replay: bool,
 }
 
+async fn reset_to_sealed(
+    State(st): State<Arc<AppState>>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
+    let fname = safe_filename(&filename);
+    let sha = match core::run_git(&["log", "-n", "1", "--format=%H", "--", &fname], &st.repo, None) {
+        Ok(b) => String::from_utf8_lossy(&b).trim().to_string(),
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    };
+    if sha.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({"detail": "No sealed commit found for this file"}))).into_response();
+    }
+    match core::verify_commit(&st.repo, &sha) {
+        Ok((colophon, replayed)) => {
+            let _ = fs::write(st.repo.join(&fname), &replayed.text);
+            let ref_name = core::ref_name_for_file(&fname);
+            let _ = core::run_git(&["update-ref", &ref_name, &colophon.chain_root], &st.repo, None);
+            Json(json!({
+                "file": fname,
+                "text": replayed.text,
+                "commit": colophon.commit,
+                "chain_root": colophon.chain_root,
+            }))
+            .into_response()
+        }
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({"detail": e.to_string()}))).into_response(),
+    }
+}
+
 async fn export_seal(
     State(st): State<Arc<AppState>>,
     AxumPath(commit_sha): AxumPath<String>,
@@ -246,6 +275,7 @@ pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
         .route("/api/doc/:filename", get(get_doc))
         .route("/ws/compose/:filename", get(ws_compose))
         .route("/api/seal/:filename", post(seal_doc))
+        .route("/api/reset/:filename", post(reset_to_sealed))
         .route("/api/export/:commit_sha", get(export_seal))
         .route("/api/verify-file", post(verify_uploaded_file))
         .with_state(st);
