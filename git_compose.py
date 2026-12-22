@@ -225,7 +225,7 @@ def seal_file(
     rel_path: str,
     message: str,
     author: str = "tom",
-    attestation: str = "server-ws:ecdsa-p256+ml-dsa-65",
+    attestation: str = "local:ecdsa-p256+ml-dsa-65",
 ) -> Dict[str, Any]:
     file_path = repo / rel_path
     if not file_path.exists():
