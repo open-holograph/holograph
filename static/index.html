@@ -13,7 +13,6 @@
       --rule: #333333;
       --ink: #eeeeee;
       --ink-2: #888888;
-      --ink-3: #888888;
       --btn-bg: #eeeeee;
       --btn-ink: #111111;
     }
@@ -25,7 +24,6 @@
       --rule: #d4d4d4;
       --ink: #111111;
       --ink-2: #666666;
-      --ink-3: #666666;
       --btn-bg: #111111;
       --btn-ink: #ffffff;
     }
@@ -38,7 +36,6 @@
         --rule: #d4d4d4;
         --ink: #111111;
         --ink-2: #666666;
-        --ink-3: #666666;
         --btn-bg: #111111;
         --btn-ink: #ffffff;
       }
@@ -53,26 +50,47 @@
     .shell {
       max-width: 720px;
       margin: 0 auto;
-      padding: 20px 16px 40px 16px;
+      padding: 20px 16px 48px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
     }
     .intro {
-      padding: 4px 2px 6px 2px;
+      padding: 2px 2px 6px 2px;
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .intro-quote {
-      font-size: 12px;
-      color: #a8a8a8;
-      font-style: italic;
+    .intro-sub { font-size: 12px; color: var(--ink); font-weight: 500; }
+    .intro-quote { font-size: 12px; color: var(--ink-2); font-style: italic; }
+
+    /* Mode Tabs */
+    .mode-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
     }
-    .intro-sub {
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      background: transparent;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      padding: 4px 12px;
       font-size: 12px;
-      color: #7a7a7a;
+      font-weight: 500;
+      cursor: pointer;
     }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
+
+    /* Unified Writing Chassis */
     .chassis {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -83,31 +101,23 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid var(--rule);
-      background: var(--surface);
+      border-bottom: 1px solid var(--border);
       padding: 8px 12px;
       gap: 8px;
     }
-    .bar-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .bar-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    input.doc-name {
+    .bar-left, .bar-right { display: flex; align-items: center; gap: 8px; }
+    input.doc-name, input.fp-input {
       background: var(--bg);
       color: var(--ink);
       border: 1px solid var(--border);
       padding: 4px 8px;
       font-size: 12px;
-      width: 160px;
       outline: none;
     }
-    input.doc-name:focus { border-color: var(--ink); }
+    input.doc-name { width: 170px; }
+    input.fp-input { flex: 1; min-width: 200px; }
+    input.doc-name:focus, input.fp-input:focus { border-color: var(--ink); }
+
     button, a.btn {
       background: var(--surface);
       color: var(--ink);
@@ -117,7 +127,8 @@
       cursor: pointer;
       text-decoration: none;
     }
-    button:hover, a.btn:hover { background: var(--surface-alt); border-color: var(--ink); }
+    button:hover, a.btn:hover { background: var(--bg); border-color: var(--ink); }
+    button:disabled { opacity: 0.4; cursor: default; }
     button.primary {
       background: var(--btn-bg);
       color: var(--btn-ink);
@@ -125,22 +136,24 @@
       font-weight: 500;
     }
     button.primary:hover { opacity: 0.85; }
+
     .status-strip {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 8px;
-      border-bottom: 1px solid var(--rule);
-      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
       padding: 6px 12px;
       font-size: 11px;
-      color: var(--ink-3);
+      color: var(--ink-2);
     }
     .status-strip strong { color: var(--ink); font-weight: 500; }
     .status-pill { color: var(--ink); }
+
     textarea.editor {
       width: 100%;
-      min-height: 58vh;
+      min-height: 54vh;
       background: var(--surface);
       color: var(--ink);
       border: none;
@@ -151,6 +164,29 @@
       outline: none;
       display: block;
     }
+    .chassis-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      padding: 6px 12px;
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+    .footer-links { display: flex; gap: 12px; align-items: center; }
+    .footer-links button, .footer-links a {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 11px;
+      color: var(--ink-2);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .footer-links button:hover, .footer-links a:hover { color: var(--ink); text-decoration: underline; }
+
+    /* Colophon & Replay */
     .colophon {
       display: none;
       border: 1px solid var(--border);
@@ -160,6 +196,16 @@
       gap: 10px;
     }
     .colophon.visible { display: flex; }
+    .colophon.invalid { border-color: var(--ink); border-width: 2px; }
+    .tamper-banner {
+      display: none;
+      background: var(--btn-bg);
+      color: var(--btn-ink);
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tamper-banner.visible { display: block; }
     .spec-line {
       font-size: 11px;
       color: var(--ink-2);
@@ -169,18 +215,7 @@
       gap: 8px;
     }
     .spec-line strong { color: var(--ink); font-weight: 500; }
-    .tamper-banner {
-      display: none;
-      background: var(--btn-bg);
-      color: var(--btn-ink);
-      padding: 6px 10px;
-      font-size: 12px;
-      font-weight: 600;
-      border: 1px solid var(--btn-bg);
-    }
-    .tamper-banner.visible { display: block; }
-    .colophon.invalid { border-color: var(--ink); border-width: 2px; }
-    canvas#seismograph {
+    canvas.seismograph {
       width: 100%;
       height: 44px;
       background: var(--bg);
@@ -205,21 +240,16 @@
     }
     .replay-bar input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
-      appearance: none;
       width: 10px;
       height: 14px;
       background: var(--ink);
       border: none;
-      border-radius: 0;
-      cursor: pointer;
     }
     .replay-bar input[type="range"]::-moz-range-thumb {
       width: 10px;
       height: 14px;
       background: var(--ink);
       border: none;
-      border-radius: 0;
-      cursor: pointer;
     }
     .replay-box {
       display: none;
@@ -230,10 +260,32 @@
       line-height: 1.55;
       white-space: pre-wrap;
       color: var(--ink);
-      max-height: 200px;
+      max-height: 220px;
       overflow-y: auto;
     }
     .replay-box.visible { display: block; }
+
+    /* Verify Dropzone */
+    .dropzone {
+      border: 1px solid var(--ink);
+      background: var(--surface);
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .dropzone:hover { background: var(--bg); }
+    .verify-key-row { display: flex; gap: 8px; align-items: center; }
+    .id-badge {
+      display: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .id-badge.visible { display: block; }
+
+    /* Collapsible Info Panels */
     details.how {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -256,25 +308,9 @@
     details.how summary::after { content: "+"; color: var(--ink-2); font-size: 14px; }
     details.how[open] summary::after { content: "−"; }
     details.how[open] summary { border-bottom: 1px solid var(--border); }
-    .how-body {
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .how-diagram {
-      width: 100%;
-      height: auto;
-      display: block;
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-    .how ol {
-      padding-left: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
+    .how-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .how-diagram { width: 100%; height: auto; display: block; background: var(--bg); border: 1px solid var(--border); }
+    .how ol { padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
     .how strong { color: var(--ink); font-weight: 500; }
   </style>
 </head>
@@ -282,59 +318,104 @@
   <div class="shell">
     <div class="intro">
       <div class="intro-sub">git-holograph: local software &amp; hardware verification of written text via git.</div>
-      <div class="intro-quote" id="introQuote">"That which withers in the age of mechanical reproduction is the aura of the work of art." — Walter Benjamin</div>
+      <div class="intro-quote">"That which withers in the age of mechanical reproduction is the aura of the work of art." — Walter Benjamin</div>
     </div>
 
-    <div class="chassis">
-      <div class="bar">
-        <div class="bar-left">
-          <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
-          <datalist id="docList"></datalist>
-          <button id="newBtn" data-hint="Start a new blank draft in this .git repository">New</button>
-          <button id="uploadBtn" data-hint="Upload a .md or .txt file into this repo to continue editing">Upload</button>
-          <button id="validateBtn" data-hint="Validate a .proof.md file (read-only) and optionally check against an author's .json key">Validate</button>
-          <input id="uploadInput" type="file" accept=".md,.txt" style="display:none" />
-          <input id="validateInput" type="file" accept=".md,.txt" style="display:none" />
-          <input id="authorKeyInput" type="file" accept=".json" style="display:none" />
+    <div class="mode-bar">
+      <div class="tabs">
+        <button id="tabWrite" class="tab-btn active">Write</button>
+        <button id="tabVerify" class="tab-btn">Verify</button>
+      </div>
+      <div class="bar-right">
+        <button id="themeBtn" data-hint="Cycle display mode: System / Light / Dark">System</button>
+        <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
+      </div>
+    </div>
+
+    <!-- WRITE TAB -->
+    <div id="panelWrite" class="tab-panel active">
+      <div class="chassis">
+        <div class="bar">
+          <div class="bar-left">
+            <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
+            <datalist id="docList"></datalist>
+            <button id="newBtn" data-hint="Start a new blank draft in this .git repository">New</button>
+          </div>
+          <div class="bar-right">
+            <button id="sealBtn" class="primary" data-hint="Replay keystroke chain, sign (ECDSA + ML-DSA-65), and commit to .git (Ctrl+S)">Seal</button>
+          </div>
         </div>
-        <div class="bar-right">
-          <a id="keyBtn" class="btn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key</a>
-          <button id="hwBtn" data-hint="Pair a Waveshare RP2350-USB-A hardware notary via WebHID">□ HW</button>
-          <button id="themeBtn" data-hint="Cycle display mode: System / Light / Dark">System</button>
-          <button id="resetBtn" data-hint="Discard unsealed changes and restore the latest sealed commit">Reset</button>
-          <button id="sealBtn" class="primary" data-hint="Replay keystroke chain, sign (ECDSA + ML-DSA-65), and commit to .git">Seal</button>
-          <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
+
+        <div class="status-strip">
+          <span id="statusPath">essay.md</span>
+          <span id="statusProof" class="status-pill">□ unsealed</span>
+        </div>
+
+        <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
+
+        <div class="chassis-footer">
+          <div class="footer-links">
+            <a id="keyBtn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key (.json)</a>
+            <button id="hwBtn" data-hint="Pair a Waveshare RP2350-USB-A hardware notary via WebHID">□ HW</button>
+            <button id="resetBtn" data-hint="Discard unsealed changes and restore the latest sealed commit">Reset</button>
+          </div>
+          <span>Ctrl+S to seal</span>
         </div>
       </div>
 
-      <div class="status-strip">
-        <span id="statusPath">file: essay.md</span>
-        <span id="statusProof" class="status-pill">□ unsealed</span>
+      <div id="colophon" class="colophon">
+        <div class="spec-line">
+          <span id="specStats"></span>
+          <span id="specCommit"></span>
+        </div>
+        <canvas id="seismograph" class="seismograph" width="680" height="44"></canvas>
+        <div class="replay-bar">
+          <button id="playBtn">Play</button>
+          <input id="scrubber" type="range" min="0" max="0" value="0" />
+          <label style="display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;" title="Opt-in: embeds full keystroke history including deleted drafts">
+            <input id="includeReplay" type="checkbox" style="accent-color:var(--ink);" />
+            <span>Include replay</span>
+          </label>
+          <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
+        </div>
+        <div id="replayBox" class="replay-box"></div>
       </div>
-
-      <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
     </div>
 
-    <div id="colophon" class="colophon">
-      <div id="tamperBanner" class="tamper-banner"></div>
-      <div class="spec-line">
-        <span id="specStats"></span>
-        <span id="specCommit"></span>
+    <!-- VERIFY TAB -->
+    <div id="panelVerify" class="tab-panel">
+      <div id="dropzone" class="dropzone">
+        <div style="font-size:13px;font-weight:500;margin-bottom:4px;">Drop a .proof.md file here, or click to select</div>
+        <div id="vStatus" style="font-size:12px;color:var(--ink-2);">Verifies ECDSA-P256 + ML-DSA-65 signatures and SHA-256 text hash</div>
+        <input id="verifyInput" type="file" accept=".md,.txt" style="display:none" />
       </div>
-      <canvas id="seismograph" width="680" height="44"></canvas>
-      <div class="replay-bar">
-        <button id="playBtn">Play</button>
-        <input id="scrubber" type="range" min="0" max="0" value="0" />
-        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;" title="Opt-in: embeds full keystroke history including deleted drafts">
-          <input id="includeReplay" type="checkbox" style="accent-color:#f0f0f0;" />
-          <span>Include replay</span>
-        </label>
-        <a id="downloadBtn" class="btn" href="#">Export .proof.md</a>
-        <button id="compareKeyBtn" style="display:none" data-hint="Load an author's git-holograph.json key to verify identity">Check key .json</button>
+
+      <div class="verify-key-row">
+        <input id="vFpInput" class="fp-input" placeholder="Optional: paste author fingerprint (e.g. 71b2-c021-6f5b-2f88)" />
+        <button id="vKeyBtn">Load key .json</button>
+        <input id="vKeyInput" type="file" accept=".json" style="display:none" />
       </div>
-      <div id="replayBox" class="replay-box"></div>
+
+      <div id="vIdBadge" class="id-badge"></div>
+
+      <div id="vColophon" class="colophon">
+        <div id="vTamperBanner" class="tamper-banner"></div>
+        <div class="spec-line">
+          <span id="vSpecStats"></span>
+          <span id="vSpecCommit"></span>
+        </div>
+        <canvas id="vSeismograph" class="seismograph" width="680" height="44"></canvas>
+        <div class="replay-bar">
+          <button id="vPlayBtn">Play</button>
+          <input id="vScrubber" type="range" min="0" max="0" value="0" />
+        </div>
+        <div id="vReplayBox" class="replay-box"></div>
+      </div>
+
+      <div id="vPreview" class="replay-box" style="max-height:40vh;"></div>
     </div>
 
+    <!-- COLLAPSIBLE INFO -->
     <details class="how">
       <summary>How git-holograph works</summary>
       <div class="how-body">
@@ -343,32 +424,26 @@
           <rect x="12" y="18" width="132" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
           <text x="78" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">1. Keystrokes</text>
           <text x="78" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">ins · del · dt_ms · dwell</text>
-
           <line x1="144" y1="46" x2="176" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
           <polygon points="176,43 182,46 176,49" fill="var(--ink-2)"/>
-
           <rect x="182" y="18" width="144" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
           <text x="254" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">2. .git/objects/</text>
           <text x="254" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">SHA-256 chain · refs/compose</text>
-
           <line x1="326" y1="46" x2="358" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
           <polygon points="358,43 364,46 358,49" fill="var(--ink-2)"/>
-
           <rect x="364" y="18" width="144" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
           <text x="436" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">3. Hybrid Seal</text>
           <text x="436" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">ECDSA-P256 + ML-DSA-65</text>
-
           <line x1="508" y1="46" x2="540" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
           <polygon points="540,43 546,46 540,49" fill="var(--ink-2)"/>
-
           <rect x="546" y="18" width="102" height="56" fill="var(--surface)" stroke="var(--ink)" stroke-width="1"/>
           <text x="597" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">4. .proof.md</text>
           <text x="597" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">offline verify</text>
         </svg>
         <ol>
-          <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
-          <li>Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
-          <li>Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
+          <li>Type in the canvas. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside <code>.git/objects/</code> (<code>refs/compose/*</code>).</li>
+          <li>Click <strong>Seal</strong> to replay the chain, verify it reproduces your text byte-for-byte, and sign the colophon with <strong>ECDSA-P256 + ML-DSA-65</strong> (NIST FIPS 204).</li>
+          <li>Export <code>.proof.md</code> (optionally including keystroke replay) and share your <strong>Key (.json)</strong> so anyone can verify both integrity and authorship in the <strong>Verify</strong> tab.</li>
         </ol>
       </div>
     </details>
@@ -376,62 +451,126 @@
     <details class="how">
       <summary>Threat model &amp; hardware attestation</summary>
       <div class="how-body">
-        <p><strong>Software limits:</strong> Software mode proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes with randomized timing.</p>
-        <p><strong>Hardware attestation:</strong> An inline USB device (such as an RP2040 with an ATECC608B secure element) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing entirely, leaving only the analog hole (manually re-typing text from another screen).</p>
+        <p><strong>Software limits:</strong> Software mode proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes.</p>
+        <p><strong>Hardware attestation:</strong> An inline USB device (such as a Waveshare RP2350-USB-A) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing, leaving only the analog hole.</p>
       </div>
     </details>
   </div>
 
   <script>
+    // Tabs
+    const tabWrite = document.getElementById("tabWrite");
+    const tabVerify = document.getElementById("tabVerify");
+    const panelWrite = document.getElementById("panelWrite");
+    const panelVerify = document.getElementById("panelVerify");
+    function setTab(mode) {
+      const isW = mode === "write";
+      tabWrite.classList.toggle("active", isW);
+      tabVerify.classList.toggle("active", !isW);
+      panelWrite.classList.toggle("active", isW);
+      panelVerify.classList.toggle("active", !isW);
+    }
+    tabWrite.addEventListener("click", () => setTab("write"));
+    tabVerify.addEventListener("click", () => setTab("verify"));
+
+    // Shared Seismograph Renderer
+    function drawSeismo(canvasEl, raw) {
+      const cs = getComputedStyle(document.documentElement);
+      const cBg = cs.getPropertyValue("--bg").trim() || "#111111";
+      const cRule = cs.getPropertyValue("--border").trim() || "#333333";
+      const cInk = cs.getPropertyValue("--ink").trim() || "#eeeeee";
+      const cMuted = cs.getPropertyValue("--ink-2").trim() || "#888888";
+      const ctx = canvasEl.getContext("2d");
+      const w = canvasEl.width, h = canvasEl.height, mid = h / 2;
+      ctx.fillStyle = cBg; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = cRule; ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+      if (!raw || !raw.length) return;
+      const totalDt = raw.reduce((a, b) => a + Math.min(b[0], 3000), 0) || 1;
+      let acc = 0;
+      for (const [dt, op] of raw) {
+        acc += Math.min(dt, 3000);
+        const x = (acc / totalDt) * (w - 8) + 4;
+        if (op === 1) { ctx.strokeStyle = cInk; ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid - 14); ctx.stroke(); }
+        else if (op === -1) { ctx.strokeStyle = cMuted; ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid + 14); ctx.stroke(); }
+        else if (op === 2) { ctx.fillStyle = cInk; ctx.fillRect(x - 2, 4, 4, h - 8); }
+      }
+    }
+
+    function replayEvents(events, n) {
+      let buf = "";
+      for (let i = 0; i < n && i < events.length; i++) {
+        const ev = events[i];
+        if (ev.op === "ins" || ev.op === "paste") buf = buf.slice(0, ev.pos) + (ev.text || "") + buf.slice(ev.pos);
+        else if (ev.op === "del") buf = buf.slice(0, ev.pos) + buf.slice(ev.pos + (ev.len || 1));
+        else if (ev.op === "ext") buf = buf.slice(0, ev.pos) + (ev.text || "") + buf.slice(ev.pos + (ev.del_len || 0));
+      }
+      return buf;
+    }
+
+    function bindPlayer(playBtnEl, scrubberEl, boxEl, getEvents) {
+      let timer = null;
+      function stop() { if (timer) { clearTimeout(timer); timer = null; } playBtnEl.textContent = "Play"; }
+      function step() {
+        const evs = getEvents();
+        let cur = parseInt(scrubberEl.value, 10);
+        if (cur >= evs.length) { stop(); return; }
+        cur++; scrubberEl.value = cur;
+        boxEl.textContent = replayEvents(evs, cur);
+        const nextEv = evs[cur];
+        timer = setTimeout(step, nextEv ? Math.min(Math.max(nextEv.dt_ms || 40, 15), 350) : 40);
+      }
+      scrubberEl.addEventListener("input", () => { stop(); boxEl.classList.add("visible"); boxEl.textContent = replayEvents(getEvents(), parseInt(scrubberEl.value, 10)); });
+      playBtnEl.addEventListener("click", () => {
+        if (timer) { stop(); return; }
+        const evs = getEvents();
+        if (!evs.length) return;
+        boxEl.classList.add("visible");
+        if (parseInt(scrubberEl.value, 10) >= evs.length) { scrubberEl.value = 0; boxEl.textContent = ""; }
+        playBtnEl.textContent = "Pause";
+        step();
+      });
+    }
+
+    // WRITE TAB LOGIC
     const editor = document.getElementById("editor");
     const docNameInput = document.getElementById("docName");
-    const colophonEl = document.getElementById("colophon");
-    const specStats = document.getElementById("specStats");
-    const specCommit = document.getElementById("specCommit");
-    const tamperBanner = document.getElementById("tamperBanner");
     const statusPath = document.getElementById("statusPath");
     const statusProof = document.getElementById("statusProof");
     const sealBtn = document.getElementById("sealBtn");
+    const colophonEl = document.getElementById("colophon");
+    const specStats = document.getElementById("specStats");
+    const specCommit = document.getElementById("specCommit");
     const canvas = document.getElementById("seismograph");
     const scrubber = document.getElementById("scrubber");
     const replayBox = document.getElementById("replayBox");
     const downloadBtn = document.getElementById("downloadBtn");
     const includeReplayChk = document.getElementById("includeReplay");
-    let lastSealedCommit = "";
-    function updateDownloadHref() {
-      if (!lastSealedCommit) return;
-      const q = includeReplayChk.checked ? "?include_replay=true" : "";
-      downloadBtn.href = `/api/export/${lastSealedCommit}${q}`;
-    }
-    includeReplayChk.addEventListener("change", updateDownloadHref);
 
-    let ws = null;
-    let prevText = "";
-    let lastEventTs = 0;
-    let pendingEvents = [];
-    let flushTimer = null;
-    let isPaste = false;
-    let sealedEvents = [];
+    let ws = null, prevText = "", lastEventTs = 0, pendingEvents = [], flushTimer = null, isPaste = false;
+    let sealedEvents = [], lastSeismoRaw = [], lastSealedCommit = "";
     const keyDownTimes = new Map();
     let lastDwellMs = 0;
 
-    editor.addEventListener("keydown", (e) => {
-      if (!e.repeat) keyDownTimes.set(e.key, performance.now());
-    });
+    bindPlayer(document.getElementById("playBtn"), scrubber, replayBox, () => sealedEvents);
+
+    function updateDownloadHref() {
+      if (!lastSealedCommit) return;
+      downloadBtn.href = `/api/export/${lastSealedCommit}${includeReplayChk.checked ? "?include_replay=true" : ""}`;
+    }
+    includeReplayChk.addEventListener("change", updateDownloadHref);
+
+    editor.addEventListener("keydown", (e) => { if (!e.repeat) keyDownTimes.set(e.key, performance.now()); });
     editor.addEventListener("keyup", (e) => {
       const t0 = keyDownTimes.get(e.key);
-      if (t0 !== undefined) {
-        lastDwellMs = Math.max(1, Math.round(performance.now() - t0));
-        keyDownTimes.delete(e.key);
-      }
+      if (t0 !== undefined) { lastDwellMs = Math.max(1, Math.round(performance.now() - t0)); keyDownTimes.delete(e.key); }
     });
+    editor.addEventListener("paste", () => { isPaste = true; });
 
     function connect(filename) {
       if (ws) ws.close();
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/ws/compose/${encodeURIComponent(filename)}`);
     }
-
     function flush() {
       if (!pendingEvents.length || !ws || ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify({ type: "chunk", events: pendingEvents }));
@@ -444,9 +583,7 @@
       const dl = document.getElementById("docList");
       dl.innerHTML = "";
       for (const f of (data.files || [])) {
-        const opt = document.createElement("option");
-        opt.value = f;
-        dl.appendChild(opt);
+        const opt = document.createElement("option"); opt.value = f; dl.appendChild(opt);
       }
     }
 
@@ -456,189 +593,65 @@
       const data = await res.json();
       docNameInput.value = data.file;
       statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
-      editor.readOnly = false;
-      sealBtn.disabled = false;
       editor.value = data.text || "";
       prevText = editor.value;
-      lastEventTs = 0;
-      pendingEvents = [];
+      lastEventTs = 0; pendingEvents = [];
       colophonEl.classList.remove("visible");
-      if (data.latest_seal && data.latest_seal.matches_current) {
-        statusProof.textContent = `■ sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
-      } else if (data.latest_seal) {
-        statusProof.textContent = `□ modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
-      } else if (data.chain_root) {
-        statusProof.textContent = "□ recording in .git · unsealed";
-      } else {
-        statusProof.textContent = "□ new · unsealed";
-      }
+      if (data.latest_seal && data.latest_seal.matches_current) statusProof.textContent = `■ sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
+      else if (data.latest_seal) statusProof.textContent = `□ modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
+      else if (data.chain_root) statusProof.textContent = "□ recording in .git · unsealed";
+      else statusProof.textContent = "□ new · unsealed";
       connect(data.file);
       refreshDocList();
     }
-
-    editor.addEventListener("paste", () => { isPaste = true; });
 
     editor.addEventListener("input", () => {
       const now = performance.now();
       const dt = lastEventTs ? Math.round(now - lastEventTs) : 0;
       lastEventTs = now;
-
       const cur = editor.value;
-      // Compute minimal diff between prevText and cur
       let start = 0;
       while (start < prevText.length && start < cur.length && prevText[start] === cur[start]) start++;
-      let endPrev = prevText.length;
-      let endCur = cur.length;
-      while (endPrev > start && endCur > start && prevText[endPrev - 1] === cur[endCur - 1]) {
-        endPrev--;
-        endCur--;
-      }
-
-      const delLen = endPrev - start;
-      const insText = cur.slice(start, endCur);
-
-      if (delLen > 0) {
-        pendingEvents.push({ op: "del", pos: start, len: delLen, dt_ms: dt, dwell_ms: lastDwellMs });
-      }
+      let endPrev = prevText.length, endCur = cur.length;
+      while (endPrev > start && endCur > start && prevText[endPrev - 1] === cur[endCur - 1]) { endPrev--; endCur--; }
+      const delLen = endPrev - start, insText = cur.slice(start, endCur);
+      if (delLen > 0) pendingEvents.push({ op: "del", pos: start, len: delLen, dt_ms: dt, dwell_ms: lastDwellMs });
       if (insText.length > 0) {
         const op = (isPaste || insText.length > 12) ? "paste" : "ins";
         pendingEvents.push({ op, pos: start, text: insText, dt_ms: delLen > 0 ? 0 : dt, dwell_ms: op === "paste" ? 0 : lastDwellMs });
       }
-      isPaste = false;
-      prevText = cur;
+      isPaste = false; prevText = cur;
       statusProof.textContent = "□ unsealed changes · recording";
-
       clearTimeout(flushTimer);
-      if (pendingEvents.length >= 20) {
-        flush();
-      } else {
-        flushTimer = setTimeout(flush, 600);
-      }
-    });
-
-    let lastSeismoRaw = [];
-    function drawSeismograph(raw) {
-      lastSeismoRaw = raw || [];
-      const cs = getComputedStyle(document.documentElement);
-      const cBg = cs.getPropertyValue("--bg").trim() || "#111111";
-      const cRule = cs.getPropertyValue("--border").trim() || "#333333";
-      const cInk = cs.getPropertyValue("--ink").trim() || "#eeeeee";
-      const cMuted = cs.getPropertyValue("--ink-2").trim() || "#888888";
-
-      const ctx = canvas.getContext("2d");
-      const w = canvas.width, h = canvas.height;
-      ctx.fillStyle = cBg;
-      ctx.fillRect(0, 0, w, h);
-      const mid = h / 2;
-      ctx.strokeStyle = cRule;
-      ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
-
-      if (!raw || !raw.length) return;
-      const totalDt = raw.reduce((a, b) => a + Math.min(b[0], 3000), 0) || 1;
-      let acc = 0;
-      for (const [dt, op] of raw) {
-        acc += Math.min(dt, 3000);
-        const x = (acc / totalDt) * (w - 8) + 4;
-        if (op === 1) {
-          ctx.strokeStyle = cInk;
-          ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid - 14); ctx.stroke();
-        } else if (op === -1) {
-          ctx.strokeStyle = cMuted;
-          ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x, mid + 14); ctx.stroke();
-        } else if (op === 2) {
-          ctx.fillStyle = cInk;
-          ctx.fillRect(x - 2, 4, 4, h - 8);
-        }
-      }
-    }
-
-    function replayTo(n) {
-      let buf = "";
-      for (let i = 0; i < n && i < sealedEvents.length; i++) {
-        const ev = sealedEvents[i];
-        if (ev.op === "ins" || ev.op === "paste") {
-          buf = buf.slice(0, ev.pos) + ev.text + buf.slice(ev.pos);
-        } else if (ev.op === "del") {
-          buf = buf.slice(0, ev.pos) + buf.slice(ev.pos + ev.len);
-        }
-      }
-      replayBox.textContent = buf;
-    }
-
-    scrubber.addEventListener("input", () => {
-      stopPlay();
-      replayBox.classList.add("visible");
-      replayTo(parseInt(scrubber.value, 10));
-    });
-
-    const playBtn = document.getElementById("playBtn");
-    let playTimer = null;
-    function stopPlay() {
-      if (playTimer) { clearTimeout(playTimer); playTimer = null; }
-      playBtn.textContent = "Play";
-    }
-    function stepPlay() {
-      let cur = parseInt(scrubber.value, 10);
-      if (cur >= sealedEvents.length) { stopPlay(); return; }
-      cur++;
-      scrubber.value = cur;
-      replayTo(cur);
-      const nextEv = sealedEvents[cur];
-      const delay = nextEv ? Math.min(Math.max(nextEv.dt_ms || 40, 15), 350) : 40;
-      playTimer = setTimeout(stepPlay, delay);
-    }
-    playBtn.addEventListener("click", () => {
-      if (playTimer) { stopPlay(); return; }
-      if (!sealedEvents.length) return;
-      replayBox.classList.add("visible");
-      if (parseInt(scrubber.value, 10) >= sealedEvents.length) {
-        scrubber.value = 0;
-        replayTo(0);
-      }
-      playBtn.textContent = "Pause";
-      stepPlay();
+      if (pendingEvents.length >= 20) flush(); else flushTimer = setTimeout(flush, 600);
     });
 
     sealBtn.addEventListener("click", async () => {
-      sealBtn.disabled = true;
-      sealBtn.textContent = "Sealing…";
+      sealBtn.disabled = true; sealBtn.textContent = "Sealing…";
       try {
         flush();
         await new Promise(r => setTimeout(r, 300));
         const name = docNameInput.value.trim() || "essay.md";
         const res = await fetch(`/api/seal/${encodeURIComponent(name)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: `Seal ${name}` })
         });
         const data = await res.json();
-        if (!res.ok) {
-          alert(data.detail || "Seal failed");
-          return;
-        }
-        const c = data.colophon;
-        const s = c.stats;
-        const secs = (s.duration_ms / 1000).toFixed(1);
+        if (!res.ok) { alert(data.detail || "Seal failed"); return; }
+        const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
         const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
-        const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
-        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
+        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${dwell} · <strong>${secs}s</strong>`;
         specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
         statusProof.textContent = `■ sealed · ${c.commit.slice(0, 8)} · verified`;
-        tamperBanner.classList.remove("visible");
-        colophonEl.classList.remove("invalid");
-        lastSealedCommit = c.commit;
-        updateDownloadHref();
+        lastSealedCommit = c.commit; updateDownloadHref();
         sealedEvents = data.events || [];
-        scrubber.max = sealedEvents.length;
-        scrubber.value = sealedEvents.length;
+        lastSeismoRaw = data.seismograph_raw || [];
+        scrubber.max = sealedEvents.length; scrubber.value = sealedEvents.length;
         replayBox.classList.remove("visible");
-        drawSeismograph(data.seismograph_raw);
+        drawSeismo(canvas, lastSeismoRaw);
         colophonEl.classList.add("visible");
         refreshDocList();
-      } finally {
-        sealBtn.disabled = false;
-        sealBtn.textContent = "Seal";
-      }
+      } finally { sealBtn.disabled = false; sealBtn.textContent = "Seal"; }
     });
 
     docNameInput.addEventListener("change", loadDoc);
@@ -647,186 +660,136 @@
       docNameInput.value = `draft-${ts}.md`;
       statusPath.innerHTML = `<strong>${docNameInput.value}</strong> (unsaved)`;
       statusProof.textContent = "□ new · unsealed";
-      editor.readOnly = false;
-      sealBtn.disabled = false;
-      editor.value = "";
-      prevText = "";
-      lastEventTs = 0;
-      pendingEvents = [];
+      editor.value = ""; prevText = ""; lastEventTs = 0; pendingEvents = [];
       colophonEl.classList.remove("visible");
-      connect(docNameInput.value);
-      editor.focus();
+      connect(docNameInput.value); editor.focus();
     });
-
-    const uploadInput = document.getElementById("uploadInput");
-    const validateInput = document.getElementById("validateInput");
-    const authorKeyInput = document.getElementById("authorKeyInput");
-    const compareKeyBtn = document.getElementById("compareKeyBtn");
-    let validatedColophon = null;
-
-    document.getElementById("uploadBtn").addEventListener("click", () => uploadInput.click());
-    uploadInput.addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      const content = await f.text();
-      const targetName = f.name.replace(/\.proof\.md$/, ".md");
-      const res = await fetch(`/api/upload/${encodeURIComponent(targetName)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content })
-      });
-      const data = await res.json();
-      if (!res.ok) { alert(data.detail || "Upload failed"); return; }
-      docNameInput.value = data.file;
-      statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
-      statusProof.textContent = "□ uploaded (ext checkpoint) · unsealed";
-      editor.readOnly = false;
-      sealBtn.disabled = false;
-      compareKeyBtn.style.display = "none";
-      downloadBtn.style.display = "inline-block";
-      editor.value = data.text || "";
-      prevText = editor.value;
-      pendingEvents = [];
-      colophonEl.classList.remove("visible");
-      connect(data.file);
-      refreshDocList();
-      uploadInput.value = "";
-    });
-
-    document.getElementById("validateBtn").addEventListener("click", () => validateInput.click());
-    validateInput.addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      const content = await f.text();
-      const res = await fetch("/api/verify-file", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content })
-      });
-      const data = await res.json();
-      docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
-      statusPath.innerHTML = `<strong>validating: ${f.name}</strong> (read-only)`;
-      statusProof.textContent = data.has_proof ? (data.verified ? "■ validated · verified" : "× validated · INVALID") : "□ no proof block found";
-      editor.readOnly = true;
-      sealBtn.disabled = true;
-      editor.value = data.text || "";
-      prevText = editor.value;
-      validatedColophon = data.has_proof ? data.colophon : null;
-      if (data.has_proof) {
-        const c = data.colophon;
-        const s = c.stats;
-        const secs = (s.duration_ms / 1000).toFixed(1);
-        const status = data.verified ? "verified" : "INVALID";
-        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
-        specCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${status}`;
-        downloadBtn.style.display = "none";
-        compareKeyBtn.style.display = "inline-block";
-        compareKeyBtn.textContent = "Check key .json";
-        if (!data.verified) {
-          const reasons = [];
-          if (!data.text_ok) reasons.push("text modified");
-          if (!data.sig_ok) reasons.push("ECDSA invalid");
-          if (!data.pq_ok) reasons.push("ML-DSA-65 invalid");
-          tamperBanner.textContent = `Verification failed — ${reasons.join(", ") || "invalid proof"}`;
-          tamperBanner.classList.add("visible");
-          colophonEl.classList.add("invalid");
-        } else {
-          tamperBanner.classList.remove("visible");
-          colophonEl.classList.remove("invalid");
-        }
-        drawSeismograph(data.seismograph_raw);
-        sealedEvents = data.events || [];
-        scrubber.max = sealedEvents.length;
-        scrubber.value = sealedEvents.length;
-        replayBox.classList.remove("visible");
-        colophonEl.classList.add("visible");
-      } else {
-        colophonEl.classList.remove("visible");
-      }
-      validateInput.value = "";
-    });
-
-    compareKeyBtn.addEventListener("click", () => authorKeyInput.click());
-    authorKeyInput.addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      if (!f || !validatedColophon) return;
-      try {
-        const k = JSON.parse(await f.text());
-        if (k.fingerprint && k.fingerprint === validatedColophon.fingerprint) {
-          statusProof.textContent = `■ key matched (${k.author || f.name})`;
-          compareKeyBtn.textContent = `■ ${k.author || f.name}`;
-        } else {
-          statusProof.textContent = `× key mismatch (expected fp:${k.fingerprint || "?"})`;
-          compareKeyBtn.textContent = "× Mismatch";
-        }
-      } catch {
-        alert("Invalid key .json file");
-      }
-      authorKeyInput.value = "";
-    });
-
-    fetch("/api/config").then(r => r.json()).then(cfg => {
-      if (cfg.auth_enabled) document.getElementById("signOutBtn").style.display = "inline-block";
-    }).catch(() => {});
 
     document.getElementById("resetBtn").addEventListener("click", async () => {
       const name = docNameInput.value.trim() || "essay.md";
       const res = await fetch(`/api/reset/${encodeURIComponent(name)}`, { method: "POST" });
       const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "No sealed state to reset to");
-        return;
-      }
-      pendingEvents = [];
-      clearTimeout(flushTimer);
-      editor.readOnly = false;
-      sealBtn.disabled = false;
-      editor.value = data.text || "";
-      prevText = editor.value;
+      if (!res.ok) { alert(data.detail || "No sealed state to reset to"); return; }
+      pendingEvents = []; clearTimeout(flushTimer);
+      editor.value = data.text || ""; prevText = editor.value;
       statusProof.textContent = `■ sealed · ${(data.commit || "").slice(0, 8)} · restored`;
       connect(data.file);
     });
 
     const hwBtn = document.getElementById("hwBtn");
-    let hwDevice = null;
     hwBtn.addEventListener("click", async () => {
-      if (!("hid" in navigator)) {
-        alert("WebHID is required for hardware notary pairing (supported in Chromium-based browsers).");
+      if (!("hid" in navigator)) { alert("WebHID requires a Chromium-based browser."); return; }
+      try {
+        const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x2E8A, productId: 0x484F }] });
+        if (!devs.length) return;
+        if (!devs[0].opened) await devs[0].open();
+        hwBtn.textContent = "■ HW";
+      } catch (e) { console.error(e); }
+    });
+
+    // VERIFY TAB LOGIC
+    const dz = document.getElementById("dropzone");
+    const vInput = document.getElementById("verifyInput");
+    const vStatus = document.getElementById("vStatus");
+    const vFpInput = document.getElementById("vFpInput");
+    const vKeyBtn = document.getElementById("vKeyBtn");
+    const vKeyInput = document.getElementById("vKeyInput");
+    const vIdBadge = document.getElementById("vIdBadge");
+    const vColophon = document.getElementById("vColophon");
+    const vTamperBanner = document.getElementById("vTamperBanner");
+    const vSpecStats = document.getElementById("vSpecStats");
+    const vSpecCommit = document.getElementById("vSpecCommit");
+    const vCanvas = document.getElementById("vSeismograph");
+    const vScrubber = document.getElementById("vScrubber");
+    const vReplayBox = document.getElementById("vReplayBox");
+    const vPreview = document.getElementById("vPreview");
+
+    let vEvents = [], vSeismoRaw = [], vColophonData = null, vKeyObj = null;
+    bindPlayer(document.getElementById("vPlayBtn"), vScrubber, vReplayBox, () => vEvents);
+
+    function updateVerifyId() {
+      if (!vColophonData || !vColophonData.fingerprint) { vIdBadge.classList.remove("visible"); return; }
+      const fp = vColophonData.fingerprint;
+      const manual = vFpInput.value.trim().replace(/^fp:/i, "");
+      vIdBadge.classList.add("visible");
+      if (vKeyObj && vKeyObj.fingerprint) {
+        vIdBadge.innerHTML = fp === vKeyObj.fingerprint
+          ? `<strong>■ Identity matched:</strong> <code>fp:${fp}</code> (${vKeyObj.author || "author"})`
+          : `<strong>× Key mismatch:</strong> signed by <code>fp:${fp}</code>, expected <code>fp:${vKeyObj.fingerprint}</code>`;
+      } else if (manual) {
+        vIdBadge.innerHTML = fp === manual
+          ? `<strong>■ Fingerprint matched:</strong> <code>fp:${fp}</code>`
+          : `<strong>× Fingerprint mismatch:</strong> signed by <code>fp:${fp}</code>, expected <code>fp:${manual}</code>`;
+      } else {
+        vIdBadge.innerHTML = `<strong>□ Signed by:</strong> <code>fp:${fp}</code> — paste a fingerprint or load an author's <code>.json</code> key to verify identity.`;
+      }
+    }
+
+    vFpInput.addEventListener("input", () => { vKeyObj = null; updateVerifyId(); });
+    vKeyBtn.addEventListener("click", () => vKeyInput.click());
+    vKeyInput.addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        vKeyObj = JSON.parse(await f.text());
+        vFpInput.value = vKeyObj.fingerprint || "";
+        vKeyBtn.textContent = `Key: ${f.name}`;
+        updateVerifyId();
+      } catch { alert("Invalid key .json"); }
+      vKeyInput.value = "";
+    });
+
+    dz.addEventListener("click", () => vInput.click());
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.style.opacity = "0.8"; });
+    dz.addEventListener("dragleave", () => { dz.style.opacity = "1"; });
+    dz.addEventListener("drop", (e) => { e.preventDefault(); dz.style.opacity = "1"; if (e.dataTransfer.files[0]) runVerify(e.dataTransfer.files[0]); });
+    vInput.addEventListener("change", (e) => { if (e.target.files[0]) runVerify(e.target.files[0]); });
+
+    async function runVerify(f) {
+      const content = await f.text();
+      const res = await fetch("/api/verify-file", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content })
+      });
+      const data = await res.json();
+      vStatus.textContent = f.name;
+      vPreview.textContent = data.text || "";
+      vPreview.classList.add("visible");
+      if (!data.has_proof) {
+        vColophonData = null; vColophon.classList.remove("visible"); vIdBadge.classList.remove("visible");
+        vStatus.textContent = `${f.name} — no git-holograph proof block found`;
         return;
       }
-      try {
-        const devices = await navigator.hid.requestDevice({
-          filters: [{ vendorId: 0x2E8A, productId: 0x484F }]
-        });
-        if (!devices.length) return;
-        hwDevice = devices[0];
-        if (!hwDevice.opened) await hwDevice.open();
-        hwBtn.textContent = "■ HW";
-        hwBtn.title = `Connected: ${hwDevice.productName || "holograph-notary"}`;
-      } catch (err) {
-        console.error(err);
+      vColophonData = data.colophon;
+      updateVerifyId();
+      const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
+      vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
+      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${data.verified ? "verified" : "INVALID"}`;
+      if (!data.verified) {
+        const reasons = [];
+        if (!data.text_ok) reasons.push("text modified");
+        if (!data.sig_ok) reasons.push("ECDSA invalid");
+        if (!data.pq_ok) reasons.push("ML-DSA-65 invalid");
+        vTamperBanner.textContent = `Verification failed — ${reasons.join(", ") || "invalid proof"}`;
+        vTamperBanner.classList.add("visible"); vColophon.classList.add("invalid");
+      } else {
+        vTamperBanner.classList.remove("visible"); vColophon.classList.remove("invalid");
       }
-    });
+      vSeismoRaw = data.seismograph_raw || [];
+      vEvents = data.events || [];
+      vScrubber.max = vEvents.length; vScrubber.value = vEvents.length;
+      vReplayBox.classList.remove("visible");
+      drawSeismo(vCanvas, vSeismoRaw);
+      vColophon.classList.add("visible");
+    }
 
-    // Braun-style quiet function readout in status strip on control hover/focus
+    // Hover readout in Write status strip
     let savedPathHtml = statusPath.innerHTML;
     document.querySelectorAll("[data-hint]").forEach((el) => {
-      el.addEventListener("mouseenter", () => {
-        savedPathHtml = statusPath.innerHTML;
-        statusPath.textContent = el.getAttribute("data-hint");
-      });
-      el.addEventListener("mouseleave", () => {
-        statusPath.innerHTML = savedPathHtml;
-      });
-      el.addEventListener("focus", () => {
-        savedPathHtml = statusPath.innerHTML;
-        statusPath.textContent = el.getAttribute("data-hint");
-      });
-      el.addEventListener("blur", () => {
-        statusPath.innerHTML = savedPathHtml;
-      });
+      el.addEventListener("mouseenter", () => { savedPathHtml = statusPath.innerHTML; statusPath.textContent = el.getAttribute("data-hint"); });
+      el.addEventListener("mouseleave", () => { statusPath.innerHTML = savedPathHtml; });
     });
 
+    // Theme toggle
     (function() {
       const modes = ["System", "Light", "Dark"];
       const btn = document.getElementById("themeBtn");
@@ -836,23 +799,23 @@
         else document.documentElement.setAttribute("data-theme", lower);
         btn.textContent = m;
         localStorage.setItem("holograph-theme", m);
-        if (lastSeismoRaw.length) drawSeismograph(lastSeismoRaw);
+        if (lastSeismoRaw.length) drawSeismo(canvas, lastSeismoRaw);
+        if (vSeismoRaw.length) drawSeismo(vCanvas, vSeismoRaw);
       }
       const saved = localStorage.getItem("holograph-theme") || "System";
-      const norm = modes.find(x => x.toLowerCase() === saved.toLowerCase()) || "System";
-      apply(norm);
-      btn.addEventListener("click", () => {
-        const cur = btn.textContent;
-        apply(modes[(modes.indexOf(cur) + 1) % modes.length]);
-      });
+      apply(modes.find(x => x.toLowerCase() === saved.toLowerCase()) || "System");
+      btn.addEventListener("click", () => apply(modes[(modes.indexOf(btn.textContent) + 1) % modes.length]));
     })();
 
     window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        if (!sealBtn.disabled) sealBtn.click();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && panelWrite.classList.contains("active")) {
+        e.preventDefault(); if (!sealBtn.disabled) sealBtn.click();
       }
     });
+
+    fetch("/api/config").then(r => r.json()).then(cfg => {
+      if (cfg.auth_enabled) document.getElementById("signOutBtn").style.display = "inline-block";
+    }).catch(() => {});
 
     loadDoc();
   </script>
