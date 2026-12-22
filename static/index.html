@@ -143,27 +143,46 @@
       overflow-y: auto;
     }
     .replay-box.visible { display: block; }
-    .how {
+    details.how {
       border: 1px solid #333333;
       background: #141414;
-      padding: 12px 14px;
       font-size: 12px;
       color: #a8a8a8;
       line-height: 1.55;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
     }
-    .how-title {
+    details.how summary {
+      padding: 10px 14px;
       font-size: 12px;
       font-weight: 500;
-      color: #f0f0f0;
+      color: #e0e0e0;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.how summary::-webkit-details-marker { display: none; }
+    details.how summary::after { content: "+"; color: #7a7a7a; font-size: 14px; }
+    details.how[open] summary::after { content: "−"; }
+    details.how[open] summary { border-bottom: 1px solid #2b2b2b; }
+    .how-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .how-diagram {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #111111;
+      border: 1px solid #2b2b2b;
     }
     .how ol {
       padding-left: 16px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
     }
     .how strong { color: #e0e0e0; font-weight: 500; }
   </style>
@@ -205,14 +224,42 @@
       <div id="replayBox" class="replay-box"></div>
     </div>
 
-    <div class="how">
-      <div class="how-title">How git-compose works</div>
-      <ol>
-        <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
-        <li>Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
-        <li>Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
-      </ol>
-    </div>
+    <details class="how">
+      <summary>How git-compose works</summary>
+      <div class="how-body">
+        <svg class="how-diagram" viewBox="0 0 660 92" xmlns="http://www.w3.org/2000/svg">
+          <rect x="12" y="18" width="132" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
+          <text x="78" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">1. Keystrokes</text>
+          <text x="78" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">ins · del · dt_ms · dwell</text>
+
+          <line x1="144" y1="46" x2="176" y2="46" stroke="#666666" stroke-width="1"/>
+          <polygon points="176,43 182,46 176,49" fill="#666666"/>
+
+          <rect x="182" y="18" width="144" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
+          <text x="254" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">2. .git/objects/</text>
+          <text x="254" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">SHA-256 chain · refs/compose</text>
+
+          <line x1="326" y1="46" x2="358" y2="46" stroke="#666666" stroke-width="1"/>
+          <polygon points="358,43 364,46 358,49" fill="#666666"/>
+
+          <rect x="364" y="18" width="144" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
+          <text x="436" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">3. Hybrid Seal</text>
+          <text x="436" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">ECDSA-P256 + ML-DSA-65</text>
+
+          <line x1="508" y1="46" x2="540" y2="46" stroke="#666666" stroke-width="1"/>
+          <polygon points="540,43 546,46 540,49" fill="#666666"/>
+
+          <rect x="546" y="18" width="102" height="56" fill="#181818" stroke="#f0f0f0" stroke-width="1"/>
+          <text x="597" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">4. .proof.md</text>
+          <text x="597" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">offline verify</text>
+        </svg>
+        <ol>
+          <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
+          <li>Click <strong>Seal</strong> to replay the keystroke chain, verify it reproduces your text byte-for-byte, and sign the colophon with a hybrid post-quantum signature (<strong>ECDSA-P256 + ML-DSA-65</strong>, NIST FIPS 204) attached to a normal Git commit.</li>
+          <li>Click <strong>Export .proof.md</strong> to save a self-contained Markdown file to disk. Click <strong>Upload</strong> to open any <code>.proof.md</code> from your file explorer — it verifies both signatures, renders the cadence seismograph (up = keystroke, down = deletion, gap = pause, bar = paste), and lets you scrub through the full keystroke replay.</li>
+        </ol>
+      </div>
+    </details>
   </div>
 
   <script>
