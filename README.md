@@ -4,7 +4,9 @@
 
 Local software & hardware verification of written text via git.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. Instead of relying on unreliable post-hoc AI text detectors, `git-holograph` records the real-time keystroke trajectory of your writing as immutable, hash-chained blobs inside `.git/objects/` (`refs/compose/*`), seals drafts into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports self-contained `.proof.md` files that anyone can verify offline.
+In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, and dwell times) natively inside `.git/objects/` (`refs/compose/*`) as you write, signs them into normal Git commits using **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file that anyone can verify offline.
+
+Rather than relying on brittle post-hoc AI detectors, it captures the composition process itself—producing a verifiable artifact that would be costly to fake in software, and enabling the ultimate goal: **hardware-attested signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
 
 Single 1.6 MB Rust binary. No database, no external services, no build step—just Git and `git-holograph`.
 
