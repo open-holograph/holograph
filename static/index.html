@@ -290,15 +290,15 @@
         <div class="bar-left">
           <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
           <datalist id="docList"></datalist>
-          <button id="newBtn">New</button>
-          <button id="uploadBtn">Upload</button>
+          <button id="newBtn" data-hint="Start a new blank draft in this .git repository">New</button>
+          <button id="uploadBtn" data-hint="Inspect and verify an existing .proof.md file (read-only)">Upload</button>
           <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
         </div>
         <div class="bar-right">
-          <a id="keyBtn" class="btn" href="/api/pubkey" download="git-holograph.json" title="Download your public key (.json) to share for verification">Key</a>
-          <button id="hwBtn" title="Connect Waveshare RP2350-USB-A Hardware Notary via WebHID">□ HW</button>
-          <button id="themeBtn" title="Cycle theme: system / light / dark">system</button>
-          <button id="sealBtn" class="primary">Seal</button>
+          <a id="keyBtn" class="btn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key</a>
+          <button id="hwBtn" data-hint="Pair a Waveshare RP2350-USB-A hardware notary via WebHID">□ HW</button>
+          <button id="themeBtn" data-hint="Cycle display mode: System / Light / Dark">System</button>
+          <button id="sealBtn" class="primary" data-hint="Replay keystroke chain, sign (ECDSA + ML-DSA-65), and commit to .git">Seal</button>
           <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
         </div>
       </div>
@@ -720,18 +720,40 @@
       }
     });
 
+    // Braun-style quiet function readout in status strip on control hover/focus
+    let savedPathHtml = statusPath.innerHTML;
+    document.querySelectorAll("[data-hint]").forEach((el) => {
+      el.addEventListener("mouseenter", () => {
+        savedPathHtml = statusPath.innerHTML;
+        statusPath.textContent = el.getAttribute("data-hint");
+      });
+      el.addEventListener("mouseleave", () => {
+        statusPath.innerHTML = savedPathHtml;
+      });
+      el.addEventListener("focus", () => {
+        savedPathHtml = statusPath.innerHTML;
+        statusPath.textContent = el.getAttribute("data-hint");
+      });
+      el.addEventListener("blur", () => {
+        statusPath.innerHTML = savedPathHtml;
+      });
+    });
+
     (function() {
-      const modes = ["system", "light", "dark"];
+      const modes = ["System", "Light", "Dark"];
       const btn = document.getElementById("themeBtn");
       function apply(m) {
-        if (m === "system") document.documentElement.removeAttribute("data-theme");
-        else document.documentElement.setAttribute("data-theme", m);
+        const lower = m.toLowerCase();
+        if (lower === "system") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", lower);
         btn.textContent = m;
         localStorage.setItem("holograph-theme", m);
       }
-      apply(localStorage.getItem("holograph-theme") || "system");
+      const saved = localStorage.getItem("holograph-theme") || "System";
+      const norm = modes.find(x => x.toLowerCase() === saved.toLowerCase()) || "System";
+      apply(norm);
       btn.addEventListener("click", () => {
-        const cur = localStorage.getItem("holograph-theme") || "system";
+        const cur = btn.textContent;
         apply(modes[(modes.indexOf(cur) + 1) % modes.length]);
       });
     })();
