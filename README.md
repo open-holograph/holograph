@@ -26,13 +26,11 @@ cd git-holograph
 cargo install --path .
 ```
 
-### Run the Local Editor
-```bash
-git holograph serve
-```
-Automatically opens `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory.
+### Two Ways to Write
+- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, plus a **Verify** tab.
+- **Any editor** (`git holograph watch essay.md`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed and hash-chained into `.git/objects/` automatically.
 
-### CLI Usage (Works With Any Editor)
+### CLI Usage
 ```bash
 git holograph init --author tom
 git holograph watch essay.md                             # edit in Vim, VS Code, Obsidian, etc.
