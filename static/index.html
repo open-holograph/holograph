@@ -81,6 +81,19 @@
       font-weight: 500;
     }
     button.primary:hover { background: #d4d4d4; }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1px solid #2b2b2b;
+      background: #141414;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: #8a8a8a;
+    }
+    .status-strip strong { color: #e0e0e0; font-weight: 500; }
+    .status-pill { color: #f0f0f0; }
     textarea.editor {
       width: 100%;
       min-height: 58vh;
@@ -219,6 +232,11 @@
       </div>
     </div>
 
+    <div class="status-strip">
+      <span id="statusPath">file: essay.md</span>
+      <span id="statusProof" class="status-pill">unsealed</span>
+    </div>
+
     <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
 
     <div id="colophon" class="colophon">
@@ -290,6 +308,9 @@
     const specStats = document.getElementById("specStats");
     const specCommit = document.getElementById("specCommit");
     const tamperBanner = document.getElementById("tamperBanner");
+    const statusPath = document.getElementById("statusPath");
+    const statusProof = document.getElementById("statusProof");
+    const sealBtn = document.getElementById("sealBtn");
     const canvas = document.getElementById("seismograph");
     const scrubber = document.getElementById("scrubber");
     const replayBox = document.getElementById("replayBox");
@@ -345,11 +366,21 @@
       const res = await fetch(`/api/doc/${encodeURIComponent(name)}`);
       const data = await res.json();
       docNameInput.value = data.file;
+      statusPath.innerHTML = `<strong>${data.abs_path || data.file}</strong>`;
       editor.value = data.text || "";
       prevText = editor.value;
       lastEventTs = 0;
       pendingEvents = [];
       colophonEl.classList.remove("visible");
+      if (data.latest_seal && data.latest_seal.matches_current) {
+        statusProof.textContent = `sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
+      } else if (data.latest_seal) {
+        statusProof.textContent = `modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
+      } else if (data.chain_root) {
+        statusProof.textContent = "recording in .git · unsealed";
+      } else {
+        statusProof.textContent = "new · unsealed";
+      }
       connect(data.file);
       refreshDocList();
     }
@@ -384,6 +415,7 @@
       }
       isPaste = false;
       prevText = cur;
+      statusProof.textContent = "unsealed changes · recording";
 
       clearTimeout(flushTimer);
       if (pendingEvents.length >= 20) {
@@ -468,42 +500,53 @@
       stepPlay();
     });
 
-    document.getElementById("sealBtn").addEventListener("click", async () => {
-      flush();
-      await new Promise(r => setTimeout(r, 250));
-      const name = docNameInput.value.trim() || "essay.md";
-      const res = await fetch(`/api/seal/${encodeURIComponent(name)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: `Seal ${name}` })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || "Seal failed");
-        return;
+    sealBtn.addEventListener("click", async () => {
+      sealBtn.disabled = true;
+      sealBtn.textContent = "Sealing…";
+      try {
+        flush();
+        await new Promise(r => setTimeout(r, 300));
+        const name = docNameInput.value.trim() || "essay.md";
+        const res = await fetch(`/api/seal/${encodeURIComponent(name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: `Seal ${name}` })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || "Seal failed");
+          return;
+        }
+        const c = data.colophon;
+        const s = c.stats;
+        const secs = (s.duration_ms / 1000).toFixed(1);
+        const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
+        const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
+        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
+        specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
+        statusProof.textContent = `sealed · ${c.commit.slice(0, 8)} · verified`;
+        tamperBanner.classList.remove("visible");
+        colophonEl.classList.remove("invalid");
+        downloadBtn.href = `/api/export/${c.commit}`;
+        sealedEvents = data.events || [];
+        scrubber.max = sealedEvents.length;
+        scrubber.value = sealedEvents.length;
+        replayBox.classList.remove("visible");
+        drawSeismograph(data.seismograph_raw);
+        colophonEl.classList.add("visible");
+        refreshDocList();
+      } finally {
+        sealBtn.disabled = false;
+        sealBtn.textContent = "Seal";
       }
-      const c = data.colophon;
-      const s = c.stats;
-      const secs = (s.duration_ms / 1000).toFixed(1);
-      const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
-      const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
-      specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
-      specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
-      tamperBanner.classList.remove("visible");
-      colophonEl.classList.remove("invalid");
-      downloadBtn.href = `/api/export/${c.commit}`;
-      sealedEvents = data.events || [];
-      scrubber.max = sealedEvents.length;
-      scrubber.value = sealedEvents.length;
-      replayBox.classList.remove("visible");
-      drawSeismograph(data.seismograph_raw);
-      colophonEl.classList.add("visible");
     });
 
     docNameInput.addEventListener("change", loadDoc);
     document.getElementById("newBtn").addEventListener("click", () => {
       const ts = new Date().toISOString().slice(11, 19).replace(/:/g, "");
       docNameInput.value = `draft-${ts}.md`;
+      statusPath.innerHTML = `<strong>${docNameInput.value}</strong> (unsaved)`;
+      statusProof.textContent = "new · unsealed";
       editor.value = "";
       prevText = "";
       lastEventTs = 0;
@@ -526,6 +569,8 @@
       });
       const data = await res.json();
       docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
+      statusPath.innerHTML = `<strong>uploaded: ${f.name}</strong>`;
+      statusProof.textContent = data.has_proof ? (data.verified ? "uploaded proof · verified" : "uploaded proof · INVALID") : "uploaded plain text · unsealed";
       editor.value = data.text || "";
       prevText = editor.value;
       if (data.has_proof) {

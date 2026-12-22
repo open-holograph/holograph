@@ -11,6 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::Digest;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -91,10 +92,37 @@ async fn list_docs(State(st): State<Arc<AppState>>) -> Json<Value> {
 async fn get_doc(State(st): State<Arc<AppState>>, AxumPath(filename): AxumPath<String>) -> Json<Value> {
     let fname = safe_filename(&filename);
     let fpath = st.repo.join(&fname);
+    let abs_path = fs::canonicalize(&st.repo)
+        .unwrap_or_else(|_| st.repo.clone())
+        .join(&fname)
+        .display()
+        .to_string();
     let text = fs::read_to_string(&fpath).unwrap_or_default();
     let ref_name = core::ref_name_for_file(&fname);
     let head = core::get_ref(&st.repo, &ref_name);
-    Json(json!({ "file": fname, "text": text, "chain_root": head }))
+    // Check if latest commit for this file has a valid seal
+    let latest_seal = core::run_git(&["log", "-n", "1", "--format=%H", "--", &fname], &st.repo, None)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .and_then(|sha| core::verify_commit(&st.repo, &sha).ok())
+        .map(|(colophon, _)| {
+            let matches_current = colophon.text_sha256 == hex::encode(sha2::Sha256::digest(text.as_bytes()));
+            json!({
+                "commit": colophon.commit,
+                "matches_current": matches_current,
+                "stats": colophon.stats,
+                "fingerprint": colophon.fingerprint,
+                "attestation": colophon.attestation,
+            })
+        });
+    Json(json!({
+        "file": fname,
+        "abs_path": abs_path,
+        "text": text,
+        "chain_root": head,
+        "latest_seal": latest_seal,
+    }))
 }
 
 async fn ws_compose(
