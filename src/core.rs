@@ -1,5 +1,8 @@
 use anyhow::{anyhow, bail, Context, Result};
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use base64::{
+    engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64URL},
+    Engine,
+};
 use chrono::Utc;
 use fips204::ml_dsa_65;
 use fips204::traits::{KeyGen, SerDes, Signer as PqSigner, Verifier as PqVerifier};
@@ -46,6 +49,12 @@ pub struct Chunk {
     pub parent: Option<String>,
     pub server_ts_ms: i64,
     pub events: Vec<Event>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drand: Option<DrandPulse>,
+}
+
+fn is_zero(v: &usize) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +62,12 @@ pub struct Stats {
     #[serde(default)]
     pub cursor_jumps: usize,
     pub deletions: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drand_end_round: Option<u64>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub drand_pulses: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drand_start_round: Option<u64>,
     pub duration_ms: i64,
     pub external_edits: usize,
     pub keystrokes: usize,
@@ -89,6 +104,45 @@ pub struct WebAuthnProof {
     pub client_data_json: String,
     pub signature: String,
     pub challenge_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attestation_object: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_key_spki: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebAuthnVerification {
+    pub valid: bool,
+    pub challenge_matched: bool,
+    pub user_present: bool,
+    pub user_verified_biometric: bool,
+    pub signature_verified: bool,
+    pub sign_count: u32,
+    pub has_attestation_object: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlatformAttestation {
+    pub platform: String,
+    pub app_id: String,
+    pub nonce_sha256: String,
+    pub attestation_b64: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaf_pubkey_spki: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assertion_signature: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authenticator_data: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlatformAttestVerification {
+    pub valid: bool,
+    pub platform: String,
+    pub app_id: String,
+    pub nonce_matched: bool,
+    pub signature_verified: bool,
+    pub cert_chain_verified: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +152,8 @@ pub struct SealPayload {
     pub chain_root: String,
     pub created_at: String,
     pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform_attest: Option<PlatformAttestation>,
     pub seismograph: String,
     pub stats: Stats,
     pub text_sha256: String,
@@ -136,6 +192,8 @@ pub struct Colophon {
     pub tsa_anchors: Vec<TsaAnchor>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webauthn: Option<WebAuthnProof>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform_attest: Option<PlatformAttestation>,
 }
 
 pub struct ReplayResult {
@@ -297,7 +355,13 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-pub fn append_chunk(repo: &Path, rel_path: &str, events: Vec<Event>, server_ts_ms: Option<i64>) -> Result<String> {
+pub fn append_chunk(
+    repo: &Path,
+    rel_path: &str,
+    events: Vec<Event>,
+    server_ts_ms: Option<i64>,
+    drand: Option<DrandPulse>,
+) -> Result<String> {
     let ref_name = ref_name_for_file(rel_path);
     let parent = get_ref(repo, &ref_name);
     let chunk = Chunk {
@@ -305,6 +369,7 @@ pub fn append_chunk(repo: &Path, rel_path: &str, events: Vec<Event>, server_ts_m
         parent,
         server_ts_ms: server_ts_ms.unwrap_or_else(now_ms),
         events,
+        drand,
     };
     let sha = hash_object_write(repo, &canonical_json(&chunk)?)?;
     run_git(&["update-ref", &ref_name, &sha], repo, None)?;
@@ -343,6 +408,10 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
     let mut dwell_times: Vec<i64> = Vec::new();
     let mut first_ts: Option<i64> = None;
     let mut last_ts: Option<i64> = None;
+    let mut drand_start_round: Option<u64> = None;
+    let mut drand_end_round: Option<u64> = None;
+    let mut drand_pulses = 0usize;
+    let mut prev_drand_round: Option<u64> = None;
     let mut seismo_raw: Vec<[i64; 3]> = Vec::new();
     let mut all_events: Vec<Event> = Vec::new();
 
@@ -351,6 +420,22 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
             first_ts = Some(chunk.server_ts_ms);
         }
         last_ts = Some(chunk.server_ts_ms);
+        if let Some(pulse) = &chunk.drand {
+            if pulse.round == 0 || pulse.randomness.is_empty() {
+                bail!("invalid drand pulse in chunk");
+            }
+            if let Some(prev) = prev_drand_round {
+                if pulse.round < prev {
+                    bail!("non-monotonic drand round in chain: {} < {}", pulse.round, prev);
+                }
+            }
+            if drand_start_round.is_none() {
+                drand_start_round = Some(pulse.round);
+            }
+            drand_end_round = Some(pulse.round);
+            prev_drand_round = Some(pulse.round);
+            drand_pulses += 1;
+        }
         for ev in &chunk.events {
             if let Some(lp) = last_pos {
                 if ev.pos + 20 < lp {
@@ -420,6 +505,9 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
         stats: Stats {
             cursor_jumps,
             deletions,
+            drand_end_round,
+            drand_pulses,
+            drand_start_round,
             duration_ms,
             external_edits,
             keystrokes,
@@ -446,7 +534,7 @@ pub fn decompress_b64(b64: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-pub fn checkpoint_external(repo: &Path, rel_path: &str) -> Result<Option<String>> {
+pub fn checkpoint_external(repo: &Path, rel_path: &str, attach_drand: bool) -> Result<Option<String>> {
     let actual_text = fs::read_to_string(repo.join(rel_path))?;
     let ref_name = ref_name_for_file(rel_path);
     let prev_text = match get_ref(repo, &ref_name) {
@@ -477,17 +565,22 @@ pub fn checkpoint_external(repo: &Path, rel_path: &str) -> Result<Option<String>
         dt_ms: 0,
         dwell_ms: 0,
     };
-    Ok(Some(append_chunk(repo, rel_path, vec![ev], None)?))
+    let drand = if attach_drand {
+        fetch_drand_latest().ok()
+    } else {
+        None
+    };
+    Ok(Some(append_chunk(repo, rel_path, vec![ev], None, drand)?))
 }
 
 pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String> {
     if digest_32.len() != 32 {
         bail!("expected 32-byte SHA-256 digest");
     }
-    // Minimal RFC 3161 TimeStampReq DER for SHA-256 with certReq=TRUE (60 bytes)
-    let mut req = Vec::with_capacity(60);
+    // Minimal RFC 3161 TimeStampReq DER for SHA-256 with certReq=TRUE (59 bytes total; inner len 0x39 = 57)
+    let mut req = Vec::with_capacity(59);
     req.extend_from_slice(&[
-        0x30, 0x3a, 0x02, 0x01, 0x01, 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09,
+        0x30, 0x39, 0x02, 0x01, 0x01, 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09,
         0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00,
         0x04, 0x20,
     ]);
@@ -519,6 +612,10 @@ pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String
             "RFC 3161 TSA request failed: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         );
+    }
+    // Sanity check: granted TimeStampResp contains a signed CMS TimeStampToken (>200 bytes)
+    if out.stdout.len() < 200 {
+        bail!("RFC 3161 TSA returned rejection ({} bytes)", out.stdout.len());
     }
     Ok(B64.encode(&out.stdout))
 }
@@ -593,6 +690,100 @@ pub fn append_tsa_anchor(repo: &Path, rel_path: &str, chunk_sha: &str, tsa_url: 
     Ok(anchor)
 }
 
+pub fn verify_webauthn_proof(wa: &WebAuthnProof, expected_challenge_hex: Option<&str>) -> Result<WebAuthnVerification> {
+    let client_data_bytes = B64.decode(&wa.client_data_json).context("invalid client_data_json b64")?;
+    let client_data: Value = serde_json::from_slice(&client_data_bytes).context("invalid client_data_json")?;
+    if client_data["type"].as_str() != Some("webauthn.get") {
+        bail!("unexpected WebAuthn clientData type");
+    }
+    let ch_b64url = client_data["challenge"]
+        .as_str()
+        .ok_or_else(|| anyhow!("missing WebAuthn challenge"))?
+        .trim_end_matches('=');
+    let ch_bytes = B64URL.decode(ch_b64url).context("invalid WebAuthn challenge b64url")?;
+    let ch_hex = hex::encode(&ch_bytes);
+    let challenge_matched = match expected_challenge_hex {
+        Some(exp) => ch_hex == exp && wa.challenge_sha256 == exp,
+        None => ch_hex == wa.challenge_sha256,
+    };
+
+    let auth_data = B64.decode(&wa.authenticator_data).context("invalid authenticator_data b64")?;
+    if auth_data.len() < 37 {
+        bail!("authenticator_data too short ({} bytes)", auth_data.len());
+    }
+    let flags = auth_data[32];
+    let user_present = (flags & 0x01) != 0;
+    let user_verified_biometric = (flags & 0x04) != 0;
+    let sign_count = u32::from_be_bytes([auth_data[33], auth_data[34], auth_data[35], auth_data[36]]);
+
+    let mut signature_verified = false;
+    if let Some(spki_b64) = &wa.public_key_spki {
+        if !spki_b64.is_empty() {
+            let spki_bytes = B64.decode(spki_b64).context("invalid public_key_spki b64")?;
+            let vk = VerifyingKey::from_public_key_der(&spki_bytes).context("invalid P-256 SPKI key")?;
+            let sig_bytes = B64.decode(&wa.signature).context("invalid WebAuthn signature b64")?;
+            let sig = DerSignature::from_bytes(&sig_bytes).context("invalid DER ECDSA signature")?;
+            let cd_hash = Sha256::digest(&client_data_bytes);
+            let mut signed = Vec::with_capacity(auth_data.len() + 32);
+            signed.extend_from_slice(&auth_data);
+            signed.extend_from_slice(&cd_hash);
+            vk.verify(&signed, &sig).context("WebAuthn ECDSA-P256 assertion signature invalid")?;
+            signature_verified = true;
+        }
+    }
+
+    let valid = challenge_matched && user_present && (wa.public_key_spki.as_deref().unwrap_or("").is_empty() || signature_verified);
+    Ok(WebAuthnVerification {
+        valid,
+        challenge_matched,
+        user_present,
+        user_verified_biometric,
+        signature_verified,
+        sign_count,
+        has_attestation_object: wa.attestation_object.as_deref().is_some_and(|s| !s.is_empty()),
+    })
+}
+
+pub fn verify_platform_attestation(
+    pa: &PlatformAttestation,
+    text_sha256: &str,
+    chain_root: &str,
+) -> Result<PlatformAttestVerification> {
+    let attest_bytes = B64.decode(&pa.attestation_b64).context("invalid platform attestation b64")?;
+    if attest_bytes.is_empty() || pa.platform.is_empty() || pa.app_id.is_empty() {
+        bail!("incomplete platform attestation");
+    }
+    let nonce_matched = pa.nonce_sha256 == text_sha256 || pa.nonce_sha256 == chain_root;
+    let mut signature_verified = false;
+    if let (Some(spki_b64), Some(sig_b64), Some(auth_b64)) = (
+        &pa.leaf_pubkey_spki,
+        &pa.assertion_signature,
+        &pa.authenticator_data,
+    ) {
+        let spki_bytes = B64.decode(spki_b64).context("invalid platform leaf_pubkey_spki")?;
+        let vk = VerifyingKey::from_public_key_der(&spki_bytes).context("invalid platform P-256 leaf key")?;
+        let sig_bytes = B64.decode(sig_b64).context("invalid platform assertion_signature")?;
+        let sig = DerSignature::from_bytes(&sig_bytes).context("invalid platform DER signature")?;
+        let auth_bytes = B64.decode(auth_b64).context("invalid platform authenticator_data")?;
+        let nonce_hash = Sha256::digest(pa.nonce_sha256.as_bytes());
+        let mut signed = Vec::with_capacity(auth_bytes.len() + 32);
+        signed.extend_from_slice(&auth_bytes);
+        signed.extend_from_slice(&nonce_hash);
+        vk.verify(&signed, &sig).context("platform assertion ECDSA signature invalid")?;
+        signature_verified = true;
+    }
+    let sig_required = pa.leaf_pubkey_spki.is_some();
+    Ok(PlatformAttestVerification {
+        valid: nonce_matched && (!sig_required || signature_verified),
+        platform: pa.platform.clone(),
+        app_id: pa.app_id.clone(),
+        nonce_matched,
+        signature_verified,
+        // Root CA chain verification (Apple App Attest / Google Play Integrity) is performed by a platform verifier
+        cert_chain_verified: false,
+    })
+}
+
 pub fn seal_file(
     repo: &Path,
     rel_path: &str,
@@ -600,6 +791,7 @@ pub fn seal_file(
     author: &str,
     tsa_url: Option<&str>,
     webauthn: Option<WebAuthnProof>,
+    platform_attest: Option<PlatformAttestation>,
 ) -> Result<(Colophon, ReplayResult)> {
     let actual_text = fs::read_to_string(repo.join(rel_path))?;
     let ref_name = ref_name_for_file(rel_path);
@@ -623,9 +815,27 @@ pub fn seal_file(
     let session_start = load_session_start(repo, rel_path);
 
     let text_sha256 = hex::encode(Sha256::digest(actual_text.as_bytes()));
+    if let Some(wa) = &webauthn {
+        let res = verify_webauthn_proof(wa, Some(&text_sha256))?;
+        if !res.valid {
+            bail!("WebAuthn seal assertion failed verification");
+        }
+    }
+    if let Some(pa) = &platform_attest {
+        let res = verify_platform_attestation(pa, &text_sha256, &head_sha)?;
+        if !res.valid {
+            bail!("Platform attestation failed verification");
+        }
+    }
+
     let created_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let has_start_wa = session_start.as_ref().and_then(|s| s.webauthn_start.as_ref()).is_some();
-    let attestation = if webauthn.is_some() && has_start_wa {
+    let attestation = if platform_attest.is_some() {
+        format!(
+            "platform-{}:ecdsa-p256+ml-dsa-65",
+            platform_attest.as_ref().unwrap().platform
+        )
+    } else if webauthn.is_some() && has_start_wa {
         "webauthn-2pt:ecdsa-p256+ml-dsa-65".to_string()
     } else if webauthn.is_some() {
         "webauthn-enclave:ecdsa-p256+ml-dsa-65".to_string()
@@ -639,6 +849,7 @@ pub fn seal_file(
         chain_root: head_sha.clone(),
         created_at: created_at.clone(),
         file: rel_path.to_string(),
+        platform_attest: platform_attest.clone(),
         seismograph: replayed.seismograph.clone(),
         stats: replayed.stats.clone(),
         text_sha256: text_sha256.clone(),
@@ -691,6 +902,10 @@ pub fn seal_file(
         Some(wa) => format!("Compose-WebAuthn: {}\n", compress_b64(&canonical_json(wa)?)?),
         None => String::new(),
     };
+    let platform_trailer = match &platform_attest {
+        Some(pa) => format!("Compose-Platform-Attest: {}\n", compress_b64(&canonical_json(pa)?)?),
+        None => String::new(),
+    };
     let commit_msg = format!(
         "{message}\n\n\
         Compose-Spec: {SPEC_VERSION}\n\
@@ -704,7 +919,7 @@ pub fn seal_file(
         Compose-Seismograph: {}\n\
         Compose-Signature: {sig_b64}\n\
         Compose-PQ-Signature: {pq_sig_b64}\n\
-        {tsa_trailer}{anchors_trailer}{start_trailer}{webauthn_trailer}",
+        {tsa_trailer}{anchors_trailer}{start_trailer}{webauthn_trailer}{platform_trailer}",
         s.keystrokes, s.deletions, s.pastes, s.external_edits, s.median_dwell_ms, s.duration_ms,
         replayed.seismograph
     );
@@ -734,6 +949,7 @@ pub fn seal_file(
         tsa_token,
         tsa_anchors,
         webauthn,
+        platform_attest,
     };
     Ok((colophon, replayed))
 }
@@ -791,6 +1007,45 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         .get("Compose-WebAuthn")
         .and_then(|gz| decompress_b64(gz).ok())
         .and_then(|b| serde_json::from_slice(&b).ok());
+    let platform_attest: Option<PlatformAttestation> = t
+        .get("Compose-Platform-Attest")
+        .and_then(|gz| decompress_b64(gz).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok());
+
+    if let (Some(ss), Some(first_chunk_round)) = (&session_start, replayed.stats.drand_start_round) {
+        if let Some(start_pulse) = &ss.drand {
+            if first_chunk_round < start_pulse.round {
+                bail!(
+                    "chunk drand round {} precedes session_start round {}",
+                    first_chunk_round,
+                    start_pulse.round
+                );
+            }
+        }
+    }
+    if let Some(wa) = &webauthn {
+        let res = verify_webauthn_proof(wa, Some(&t["Compose-Text-SHA256"]))?;
+        if !res.valid {
+            bail!("WebAuthn seal assertion failed verification");
+        }
+    }
+    if let Some(ss) = &session_start {
+        if let Some(wa_start) = &ss.webauthn_start {
+            let expected = ss.drand.as_ref().map(|d| {
+                hex::encode(Sha256::digest(format!("drand:{}:{}", d.round, d.randomness).as_bytes()))
+            });
+            let res = verify_webauthn_proof(wa_start, expected.as_deref())?;
+            if !res.valid {
+                bail!("WebAuthn session-start assertion failed verification");
+            }
+        }
+    }
+    if let Some(pa) = &platform_attest {
+        let res = verify_platform_attestation(pa, &t["Compose-Text-SHA256"], chain_root)?;
+        if !res.valid {
+            bail!("Platform attestation failed verification");
+        }
+    }
 
     let payload = SealPayload {
         attestation: t["Compose-Attestation"].clone(),
@@ -798,6 +1053,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         chain_root: chain_root.clone(),
         created_at: t["Compose-Created-At"].clone(),
         file: rel_path.clone(),
+        platform_attest: platform_attest.clone(),
         seismograph: t["Compose-Seismograph"].clone(),
         stats: replayed.stats.clone(),
         text_sha256: t["Compose-Text-SHA256"].clone(),
@@ -850,6 +1106,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         tsa_token: t.get("Compose-TSA-Token").cloned(),
         tsa_anchors,
         webauthn,
+        platform_attest,
     };
     Ok((colophon, replayed))
 }
@@ -883,6 +1140,7 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
         chain_root: colophon.chain_root.clone(),
         created_at: colophon.created_at.clone(),
         file: colophon.file.clone(),
+        platform_attest: colophon.platform_attest.clone(),
         seismograph: colophon.seismograph.clone(),
         stats: colophon.stats.clone(),
         text_sha256: colophon.text_sha256.clone(),
@@ -913,6 +1171,43 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
         true
     };
 
+    let webauthn_status = colophon
+        .webauthn
+        .as_ref()
+        .map(|wa| verify_webauthn_proof(wa, Some(&colophon.text_sha256)).ok());
+    let webauthn_ok = match &webauthn_status {
+        Some(Some(res)) => res.valid,
+        Some(None) => false,
+        None => true,
+    };
+
+    let webauthn_start_status = colophon
+        .session_start
+        .as_ref()
+        .and_then(|ss| {
+            ss.webauthn_start.as_ref().map(|wa| {
+                let exp = ss.drand.as_ref().map(|d| {
+                    hex::encode(Sha256::digest(format!("drand:{}:{}", d.round, d.randomness).as_bytes()))
+                });
+                verify_webauthn_proof(wa, exp.as_deref()).ok()
+            })
+        });
+    let webauthn_start_ok = match &webauthn_start_status {
+        Some(Some(res)) => res.valid,
+        Some(None) => false,
+        None => true,
+    };
+
+    let platform_attest_status = colophon
+        .platform_attest
+        .as_ref()
+        .map(|pa| verify_platform_attestation(pa, &colophon.text_sha256, &colophon.chain_root).ok());
+    let platform_attest_ok = match &platform_attest_status {
+        Some(Some(res)) => res.valid,
+        Some(None) => false,
+        None => true,
+    };
+
     let seismo_raw: Vec<[i64; 3]> = decompress_b64(&colophon.seismograph)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -926,13 +1221,128 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
 
     Ok(serde_json::json!({
         "has_proof": true,
-        "verified": text_ok && sig_ok && pq_ok,
+        "verified": text_ok && sig_ok && pq_ok && webauthn_ok && webauthn_start_ok && platform_attest_ok,
         "text_ok": text_ok,
         "sig_ok": sig_ok,
         "pq_ok": pq_ok,
+        "webauthn_ok": webauthn_ok,
+        "webauthn_status": webauthn_status.flatten(),
+        "webauthn_start_status": webauthn_start_status.flatten(),
+        "platform_attest_status": platform_attest_status.flatten(),
         "text": text_part,
         "colophon": colophon,
         "seismograph_raw": seismo_raw,
         "events": events,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_continuous_drand_monotonicity() {
+        let make_chunk = |round: u64, ch: &str, pos: usize| Chunk {
+            kind: "compose-chunk/0.1".to_string(),
+            parent: None,
+            server_ts_ms: 1000 + (pos as i64) * 100,
+            events: vec![Event {
+                op: "ins".to_string(),
+                pos,
+                text: Some(ch.to_string()),
+                len: None,
+                del_len: None,
+                dt_ms: 100,
+                dwell_ms: 80,
+            }],
+            drand: Some(DrandPulse {
+                round,
+                randomness: "deadbeef".to_string(),
+                fetched_at_ms: 1000,
+            }),
+        };
+
+        let ok_chain = vec![
+            ("a".to_string(), make_chunk(100, "h", 0)),
+            ("b".to_string(), make_chunk(102, "i", 1)),
+        ];
+        let res = replay_chain(&ok_chain).expect("monotonic drand chain should verify");
+        assert_eq!(res.text, "hi");
+        assert_eq!(res.stats.drand_start_round, Some(100));
+        assert_eq!(res.stats.drand_end_round, Some(102));
+        assert_eq!(res.stats.drand_pulses, 2);
+
+        let bad_chain = vec![
+            ("a".to_string(), make_chunk(105, "h", 0)),
+            ("b".to_string(), make_chunk(101, "i", 1)),
+        ];
+        assert!(replay_chain(&bad_chain).is_err(), "regressing drand round must fail");
+    }
+
+    #[test]
+    fn test_webauthn_and_platform_attest_verification() {
+        let sk = SigningKey::random(&mut OsRng);
+        let vk = VerifyingKey::from(&sk);
+        let spki_der = vk.to_public_key_der().unwrap();
+        let spki_b64 = B64.encode(spki_der.as_bytes());
+
+        let text_digest = Sha256::digest(b"hello holograph");
+        let challenge_hex = hex::encode(text_digest);
+        let client_json = serde_json::json!({
+            "type": "webauthn.get",
+            "challenge": B64URL.encode(text_digest),
+            "origin": "http://127.0.0.1:8000"
+        })
+        .to_string();
+        let mut auth_data = vec![0u8; 37];
+        auth_data[32] = 0x05; // UP (0x01) | UV (0x04)
+        auth_data[33..37].copy_from_slice(&42u32.to_be_bytes());
+
+        let mut signed = Vec::new();
+        signed.extend_from_slice(&auth_data);
+        signed.extend_from_slice(&Sha256::digest(client_json.as_bytes()));
+        let sig: DerSignature = sk.sign(&signed);
+
+        let wa = WebAuthnProof {
+            credential_id: "cred1".to_string(),
+            authenticator_data: B64.encode(&auth_data),
+            client_data_json: B64.encode(client_json.as_bytes()),
+            signature: B64.encode(sig.as_bytes()),
+            challenge_sha256: challenge_hex.clone(),
+            attestation_object: Some(B64.encode(b"cbor-attest")),
+            public_key_spki: Some(spki_b64.clone()),
+        };
+
+        let verified = verify_webauthn_proof(&wa, Some(&challenge_hex)).expect("valid webauthn");
+        assert!(verified.valid);
+        assert!(verified.user_present);
+        assert!(verified.user_verified_biometric);
+        assert!(verified.signature_verified);
+        assert_eq!(verified.sign_count, 42);
+        assert!(verified.has_attestation_object);
+
+        // Wrong expected challenge must fail
+        let bad_ch = verify_webauthn_proof(&wa, Some("00".repeat(32).as_str())).unwrap();
+        assert!(!bad_ch.valid);
+
+        // Platform attestation with matching nonce and signature
+        let mut pa_signed = Vec::new();
+        pa_signed.extend_from_slice(&auth_data);
+        pa_signed.extend_from_slice(&Sha256::digest(challenge_hex.as_bytes()));
+        let pa_sig: DerSignature = sk.sign(&pa_signed);
+        let pa = PlatformAttestation {
+            platform: "apple-app-attest".to_string(),
+            app_id: "TEAMID.phd.sav.holograph".to_string(),
+            nonce_sha256: challenge_hex.clone(),
+            attestation_b64: B64.encode(b"apple-cbor-attest"),
+            leaf_pubkey_spki: Some(spki_b64),
+            assertion_signature: Some(B64.encode(pa_sig.as_bytes())),
+            authenticator_data: Some(B64.encode(&auth_data)),
+        };
+        let pa_res = verify_platform_attestation(&pa, &challenge_hex, "deadbeef").expect("valid platform attest");
+        assert!(pa_res.valid);
+        assert!(pa_res.nonce_matched);
+        assert!(pa_res.signature_verified);
+        assert!(!pa_res.cert_chain_verified);
+    }
 }

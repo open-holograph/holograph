@@ -27,20 +27,21 @@ cargo install --path .
 ```
 
 ### Two Ways to Write
-- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, **Passkey / Touch ID Secure Enclave signing** (`□ Passkey`), and a **Verify** tab.
-- **Any editor** (`git holograph watch essay.md --anchor-secs 300`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed into `.git/objects/`, with optional periodic RFC 3161 UTC timestamps proving elapsed wall-clock duration.
+- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, verified **Passkey / Touch ID Secure Enclave signing** (`□ Passkey`), optional live **UTC sandwich** (continuous `drand` pulses + RFC 3161 TSA), and a **Verify** tab.
+- **Any editor** (`git holograph watch essay.md --anchor-secs 300`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed into `.git/objects/`. When `--anchor-secs` is set, periodic chunks embed a live League of Entropy `drand` pulse alongside an RFC 3161 UTC timestamp, proving writing happened in real time between unpredictable public rounds.
 
 ### CLI Usage
 ```bash
 git holograph init --author tom
-git holograph watch essay.md --anchor-secs 300           # edit in Vim, VS Code, Obsidian + live UTC anchors
+git holograph watch essay.md --anchor-secs 300           # edit in Vim, VS Code, Obsidian + live drand & UTC anchors
 git holograph seal essay.md -m "First draft"             # 100% offline
 git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
+git holograph seal essay.md --platform-attest attest.json # optional OS Secure Enclave attestation (App Attest / Play Integrity)
 git holograph verify HEAD
 git holograph export HEAD > essay.proof.md               # privacy-first (no deleted drafts)
 git holograph export HEAD --include-replay > essay.proof.md
 git holograph pubkey > git-holograph.json
-git holograph checkpoint essay.md
+git holograph checkpoint essay.md --drand                # record a single external edit bound to the latest drand round
 ```
 
 ---
@@ -71,11 +72,25 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 | Layer / Limit | What It Protects Against | What It Cannot Stop |
 | :--- | :--- | :--- |
-| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. Opt-in `--timestamp` and `watch --anchor-secs` anchor mid-session and final hashes to an external RFC 3161 TSA (FreeTSA). | OS/browser automation (`Playwright`, `xdotool`), or local clock manipulation when TSA anchoring is not used. |
-| **Passkey / Secure Enclave (WebAuthn)** | Uses existing factory-locked silicon (Touch ID, Windows Hello, YubiKey) to prove live human presence at seal time with zero custom hardware. | Only attests the seal checkpoint, not individual OS-level keystrokes. |
+| **Software mode + Continuous `drand` & RFC 3161** | Casual copy-paste, post-seal tampering, pre-computed drafts, and backdated timestamps. Periodic `drand` pulses are verified for monotonic round progression across the Git object chain and paired with RFC 3161 UTC anchors. | OS/browser automation (`Playwright`, `xdotool`) running live in real time, or local clock manipulation when offline. |
+| **Passkey / Secure Enclave (WebAuthn) & OS Platform Attestation** | Uses factory-locked silicon (Touch ID, Face ID, Windows Hello, YubiKey). `git holograph verify` cryptographically checks `clientDataJSON` challenge binding, `authenticatorData` `UP`/`UV` biometric flags, hardware `sign_count`, and the P-256 SPKI assertion signature. Also supports a `platform_attest` schema (`--platform-attest`) for native Apple App Attest / Android Play Integrity clients. | WebAuthn attests start and seal checkpoints rather than every OS keystroke. Full root-CA chain validation for native Apple App Attest / Play Integrity requires an iOS/Android client and platform root verifier. |
 | **DIY Hardware (RP2350-USB-A)** | PC-side software spoofing and key extraction once locked in OTP. | A dishonest owner flashing custom firmware (requires factory-locked Secure Boot + CA attestation) or plugging a second microcontroller into the USB-A port to emulate a keyboard (requires embedding inside the switch matrix). |
 | **Privacy** | Full keystroke replay (`events_gz`) is **off by default** so deleted drafts never leak. | Keystroke cadence (`seismograph`) can still act as a coarse behavioral fingerprint. |
 | **The Analog Hole** | Raises the cost of forgery from 0.5 seconds to real typing time. | A human manually re-typing AI output from another screen. |
+
+### Platform Attestation Schema (`--platform-attest`)
+Native mobile or desktop clients using Apple App Attest or Android Play Integrity can attach OS-attested kernel-input proofs to any seal via `git holograph seal --platform-attest attest.json`:
+```json
+{
+  "platform": "apple-app-attest",
+  "app_id": "TEAMID.phd.sav.holograph",
+  "nonce_sha256": "<text_sha256 or chain_root>",
+  "attestation_b64": "<base64 CBOR/DER attestation object>",
+  "leaf_pubkey_spki": "<optional base64 DER SPKI P-256 key>",
+  "authenticator_data": "<optional base64 authenticatorData>",
+  "assertion_signature": "<optional base64 DER ECDSA-P256 signature>"
+}
+```
 
 ### Hardware Setup (~£10, Zero Soldering)
 1. **Buy**: **Waveshare RP2350-USB-A** (mini RP2350A board with onboard USB-C Device, USB-A PIO-USB Host, hardware SHA-256, and OTP key storage) + a USB-C data cable. *(Add a USB-C Female → USB-A Male adapter if your keyboard is USB-C.)*

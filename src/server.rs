@@ -140,6 +140,8 @@ struct WsMsg {
     kind: String,
     #[serde(default)]
     events: Vec<core::Event>,
+    #[serde(default)]
+    drand: bool,
 }
 
 async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
@@ -147,18 +149,38 @@ async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
     if !fpath.exists() {
         let _ = fs::write(&fpath, "");
     }
+    let mut last_drand: Option<std::time::Instant> = None;
     while let Some(Ok(msg)) = socket.recv().await {
         if let Message::Text(txt) = msg {
             if let Ok(parsed) = serde_json::from_str::<WsMsg>(&txt) {
                 if parsed.kind == "chunk" && !parsed.events.is_empty() {
-                    if let Ok(sha) = core::append_chunk(&st.repo, &fname, parsed.events, None) {
+                    let should_fetch_drand = parsed.drand
+                        && last_drand
+                            .map(|t| t.elapsed().as_secs() >= 35)
+                            .unwrap_or(true);
+                    let pulse = if should_fetch_drand {
+                        let p = tokio::task::spawn_blocking(core::fetch_drand_latest)
+                            .await
+                            .ok()
+                            .and_then(|r| r.ok());
+                        if p.is_some() {
+                            last_drand = Some(std::time::Instant::now());
+                        }
+                        p
+                    } else {
+                        None
+                    };
+                    let drand_round = pulse.as_ref().map(|p| p.round);
+                    if let Ok(sha) = core::append_chunk(&st.repo, &fname, parsed.events, None, pulse) {
                         if let Ok(chain) = core::load_chain(&st.repo, &sha) {
                             if let Ok(replayed) = core::replay_chain(&chain) {
                                 let _ = fs::write(&fpath, replayed.text);
                             }
                         }
                         let _ = socket
-                            .send(Message::Text(json!({"type": "ack", "chunk": sha}).to_string()))
+                            .send(Message::Text(
+                                json!({"type": "ack", "chunk": sha, "drand_round": drand_round}).to_string(),
+                            ))
                             .await;
                     }
                 }
@@ -208,6 +230,7 @@ struct SealReq {
     #[serde(default)]
     timestamp: bool,
     webauthn: Option<core::WebAuthnProof>,
+    platform_attest: Option<core::PlatformAttestation>,
 }
 
 async fn seal_doc(
@@ -220,7 +243,7 @@ async fn seal_doc(
     let msg = body.message.unwrap_or_else(|| format!("Seal {fname}"));
     let author = get_author(&headers);
     let tsa = if body.timestamp { Some("https://freetsa.org/tsr") } else { None };
-    match core::seal_file(&st.repo, &fname, &msg, &author, tsa, body.webauthn) {
+    match core::seal_file(&st.repo, &fname, &msg, &author, tsa, body.webauthn, body.platform_attest) {
         Ok((colophon, replayed)) => Json(json!({
             "colophon": colophon,
             "seismograph_raw": replayed.seismograph_raw,
@@ -312,7 +335,7 @@ async fn upload_doc(
     if let Err(e) = fs::write(&fpath, clean_text) {
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"detail": e.to_string()}))).into_response();
     }
-    let _ = core::checkpoint_external(&st.repo, &fname);
+    let _ = core::checkpoint_external(&st.repo, &fname, false);
     let abs_path = fs::canonicalize(&st.repo)
         .unwrap_or_else(|_| st.repo.clone())
         .join(&fname)

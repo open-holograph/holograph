@@ -318,7 +318,7 @@
   <div class="shell">
     <div class="intro">
       <div class="intro-sub">git-holograph: local software &amp; hardware verification of written text via git.</div>
-      <div class="intro-quote">"That which withers in the age of mechanical reproduction is the aura of the work of art." — Walter Benjamin</div>
+      <div class="intro-quote">"That which withers in the age of mechanical reproduction is the aura of the work of art." - Walter Benjamin</div>
     </div>
 
     <div class="mode-bar">
@@ -359,7 +359,7 @@
           <div class="footer-links">
             <a id="keyBtn" href="/api/pubkey" download="git-holograph.json" data-hint="Download your public key (.json) to share with verifiers">Key (.json)</a>
             <button id="resetBtn" data-hint="Discard unsealed changes and restore the latest sealed commit">Reset</button>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" data-hint="Anchor session start to drand beacon and seal to FreeTSA RFC 3161 (requires internet)">
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;" data-hint="Bind chunks to live League of Entropy drand pulses and seal to FreeTSA RFC 3161 (requires internet)">
               <input id="timeSandwich" type="checkbox" style="accent-color:var(--ink);" />
               <span>UTC sandwich</span>
             </label>
@@ -456,8 +456,8 @@
     <details class="how">
       <summary>Threat model &amp; hardware attestation</summary>
       <div class="how-body">
-        <p><strong>Software limits:</strong> Software mode proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes.</p>
-        <p><strong>Hardware attestation:</strong> An inline USB device (such as a Waveshare RP2350-USB-A) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing, leaving only the analog hole.</p>
+        <p><strong>Software limits:</strong> Software mode proves revision continuity and post-seal integrity, and with <strong>UTC sandwich</strong> binds periodic chunks to live League of Entropy <code>drand</code> pulses plus RFC 3161 timestamps. It cannot stop OS/browser automation (e.g. Playwright or <code>xdotool</code>).</p>
+        <p><strong>Hardware &amp; platform attestation:</strong> WebAuthn <strong>Passkey</strong> mode cryptographically verifies Touch ID / Face ID / YubiKey Secure Enclave assertions (<code>UP</code>/<code>UV</code> biometric flags, challenge, and ECDSA-P256 signature). For full OS kernel-input attestation (Apple App Attest / Android Play Integrity) or inline USB signing (Waveshare RP2350-USB-A), see the README.</p>
       </div>
     </details>
   </div>
@@ -578,7 +578,7 @@
     }
     function flush() {
       if (!pendingEvents.length || !ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ type: "chunk", events: pendingEvents }));
+      ws.send(JSON.stringify({ type: "chunk", events: pendingEvents, drand: timeSandwichChk.checked }));
       pendingEvents = [];
     }
 
@@ -662,6 +662,8 @@
     // WebAuthn Passkey / Built-in Secure Enclave (Touch ID, Windows Hello, YubiKey)
     const passkeyBtn = document.getElementById("passkeyBtn");
     let passkeyCredId = localStorage.getItem("holograph-passkey-id") || "";
+    let passkeyAttestObj = localStorage.getItem("holograph-passkey-attest") || "";
+    let passkeyPubKeySpki = localStorage.getItem("holograph-passkey-spki") || "";
     function bytesToB64(buf) {
       return btoa(String.fromCharCode(...new Uint8Array(buf)));
     }
@@ -676,7 +678,10 @@
       if (!window.PublicKeyCredential) { alert("WebAuthn Passkeys require HTTPS or localhost."); return; }
       if (passkeyCredId) {
         if (confirm("Disable Passkey hardware signing for this browser?")) {
-          passkeyCredId = ""; localStorage.removeItem("holograph-passkey-id");
+          passkeyCredId = ""; passkeyAttestObj = ""; passkeyPubKeySpki = "";
+          localStorage.removeItem("holograph-passkey-id");
+          localStorage.removeItem("holograph-passkey-attest");
+          localStorage.removeItem("holograph-passkey-spki");
           passkeyBtn.textContent = "□ Passkey";
         }
         return;
@@ -696,7 +701,12 @@
           }
         });
         passkeyCredId = bytesToB64(cred.rawId);
+        passkeyAttestObj = cred.response.attestationObject ? bytesToB64(cred.response.attestationObject) : "";
+        passkeyPubKeySpki = (typeof cred.response.getPublicKey === "function" && cred.response.getPublicKey())
+          ? bytesToB64(cred.response.getPublicKey()) : "";
         localStorage.setItem("holograph-passkey-id", passkeyCredId);
+        if (passkeyAttestObj) localStorage.setItem("holograph-passkey-attest", passkeyAttestObj);
+        if (passkeyPubKeySpki) localStorage.setItem("holograph-passkey-spki", passkeyPubKeySpki);
         passkeyBtn.textContent = "■ Passkey";
       } catch (e) { console.error(e); }
     });
@@ -713,13 +723,16 @@
           timeout: 60000
         }
       });
-      return {
+      const proof = {
         credential_id: passkeyCredId,
         authenticator_data: bytesToB64(assertion.response.authenticatorData),
         client_data_json: bytesToB64(assertion.response.clientDataJSON),
         signature: bytesToB64(assertion.response.signature),
         challenge_sha256: hex
       };
+      if (passkeyAttestObj) proof.attestation_object = passkeyAttestObj;
+      if (passkeyPubKeySpki) proof.public_key_spki = passkeyPubKeySpki;
+      return proof;
     }
 
     sealBtn.addEventListener("click", async () => {
@@ -743,7 +756,10 @@
         const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
         const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
         const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
-        const drandTag = c.session_start && c.session_start.drand ? ` · drand#${c.session_start.drand.round}` : "";
+        const drandTag = (s.drand_start_round && s.drand_end_round && s.drand_end_round !== s.drand_start_round)
+          ? ` · drand#${s.drand_start_round}..${s.drand_end_round}`
+          : (s.drand_start_round ? ` · drand#${s.drand_start_round}`
+            : (c.session_start && c.session_start.drand ? ` · drand#${c.session_start.drand.round}` : ""));
         const tsaTag = c.tsa_token ? " · RFC3161" : "";
         specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps}${dwell} · <strong>${secs}s</strong>`;
         specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation}${drandTag}${tsaTag} · verified`;
@@ -826,7 +842,7 @@
           ? `<strong>■ Fingerprint matched:</strong> <code>fp:${fp}</code>`
           : `<strong>× Fingerprint mismatch:</strong> signed by <code>fp:${fp}</code>, expected <code>fp:${manual}</code>`;
       } else {
-        vIdBadge.innerHTML = `<strong>□ Signed by:</strong> <code>fp:${fp}</code> — paste a fingerprint or load an author's <code>.json</code> key to verify identity.`;
+        vIdBadge.innerHTML = `<strong>□ Signed by:</strong> <code>fp:${fp}</code> - paste a fingerprint or load an author's <code>.json</code> key to verify identity.`;
       }
     }
 
@@ -861,21 +877,29 @@
       vPreview.classList.add("visible");
       if (!data.has_proof) {
         vColophonData = null; vColophon.classList.remove("visible"); vIdBadge.classList.remove("visible");
-        vStatus.textContent = `${f.name} — no git-holograph proof block found`;
+        vStatus.textContent = `${f.name} - no git-holograph proof block found`;
         return;
       }
       vColophonData = data.colophon;
       updateVerifyId();
       const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
       const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
+      const drandSpan = (s.drand_start_round && s.drand_end_round && s.drand_end_round !== s.drand_start_round)
+        ? ` · drand#${s.drand_start_round}..${s.drand_end_round}`
+        : (s.drand_start_round ? ` · drand#${s.drand_start_round}`
+          : (c.session_start && c.session_start.drand ? ` · drand#${c.session_start.drand.round}` : ""));
+      const waTag = data.webauthn_status && data.webauthn_status.valid
+        ? (data.webauthn_status.user_verified_biometric ? " · UV:biometric" : " · UP:present")
+        : "";
       vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps} · <strong>${secs}s</strong>`;
-      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${data.verified ? "intact" : "INVALID"}`;
+      vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation}${drandSpan}${waTag} · ${data.verified ? "intact" : "INVALID"}`;
       if (!data.verified) {
         const reasons = [];
         if (!data.text_ok) reasons.push("text modified");
         if (!data.sig_ok) reasons.push("ECDSA invalid");
         if (!data.pq_ok) reasons.push("ML-DSA-65 invalid");
-        vTamperBanner.textContent = `Verification failed — ${reasons.join(", ") || "invalid proof"}`;
+        if (data.webauthn_ok === false) reasons.push("WebAuthn assertion invalid");
+        vTamperBanner.textContent = `Verification failed: ${reasons.join(", ") || "invalid proof"}`;
         vTamperBanner.classList.add("visible"); vColophon.classList.add("invalid");
       } else {
         vTamperBanner.classList.remove("visible"); vColophon.classList.remove("invalid");

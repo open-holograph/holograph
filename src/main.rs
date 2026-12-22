@@ -32,6 +32,9 @@ enum Commands {
         timestamp: bool,
         #[arg(long, default_value = "https://freetsa.org/tsr")]
         tsa_url: String,
+        /// Optional JSON file containing an OS platform attestation (Apple App Attest / Android Play Integrity)
+        #[arg(long)]
+        platform_attest: Option<PathBuf>,
     },
     /// Verify a sealed Git commit
     Verify {
@@ -52,7 +55,12 @@ enum Commands {
         author: String,
     },
     /// Record an honest external-edit checkpoint into the chain
-    Checkpoint { file: String },
+    Checkpoint {
+        file: String,
+        /// Embed a live League of Entropy drand randomness pulse into this chunk (opt-in)
+        #[arg(long, default_value_t = false)]
+        drand: bool,
+    },
     /// Watch a file on disk so you can write in Vim, VS Code, Obsidian, or any editor
     Watch {
         file: String,
@@ -86,9 +94,13 @@ async fn main() -> Result<()> {
             let v = core::init_repo(&cwd, &author, &format!("{author}@local"))?;
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
-        Commands::Seal { file, message, author, timestamp, tsa_url } => {
+        Commands::Seal { file, message, author, timestamp, tsa_url, platform_attest } => {
             let tsa = if timestamp { Some(tsa_url.as_str()) } else { None };
-            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author, tsa, None)?;
+            let pa = match platform_attest {
+                Some(p) => Some(serde_json::from_str::<core::PlatformAttestation>(&std::fs::read_to_string(p)?)?),
+                None => None,
+            };
+            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author, tsa, None, pa)?;
             println!("{}", serde_json::to_string_pretty(&colophon)?);
         }
         Commands::Verify { commit } => {
@@ -102,12 +114,13 @@ async fn main() -> Result<()> {
             let v = core::export_identity_json(&cwd, &author)?;
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
-        Commands::Checkpoint { file } => {
-            let sha = core::checkpoint_external(&cwd, &file)?;
+        Commands::Checkpoint { file, drand } => {
+            let sha = core::checkpoint_external(&cwd, &file, drand)?;
             println!(
                 "{}",
                 serde_json::to_string_pretty(&serde_json::json!({
                     "checkpoint": sha,
+                    "drand": drand,
                     "status": if sha.is_some() { "recorded" } else { "no_changes" }
                 }))?
             );
@@ -119,9 +132,10 @@ async fn main() -> Result<()> {
             let mut anchored_first = false;
             loop {
                 if cwd.join(&file).exists() {
-                    if let Ok(Some(sha)) = core::checkpoint_external(&cwd, &file) {
-                        println!("  recorded chunk {}", &sha[..8]);
-                        if anchor_secs > 0 && (!anchored_first || last_anchor.elapsed().as_secs() >= anchor_secs) {
+                    let due_anchor = anchor_secs > 0 && (!anchored_first || last_anchor.elapsed().as_secs() >= anchor_secs);
+                    if let Ok(Some(sha)) = core::checkpoint_external(&cwd, &file, due_anchor) {
+                        println!("  recorded chunk {}{}", &sha[..8], if due_anchor { " (+drand)" } else { "" });
+                        if due_anchor {
                             match core::append_tsa_anchor(&cwd, &file, &sha, &tsa_url) {
                                 Ok(_) => {
                                     println!("  anchored UTC timestamp via {} (chunk {})", tsa_url, &sha[..8]);
