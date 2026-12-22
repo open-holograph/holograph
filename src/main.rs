@@ -27,6 +27,11 @@ enum Commands {
         message: String,
         #[arg(long, default_value = "tom")]
         author: String,
+        /// Anchor seal hash to an external RFC 3161 Time Stamping Authority (opt-in)
+        #[arg(long, default_value_t = false)]
+        timestamp: bool,
+        #[arg(long, default_value = "https://freetsa.org/tsr")]
+        tsa_url: String,
     },
     /// Verify a sealed Git commit
     Verify {
@@ -69,8 +74,9 @@ async fn main() -> Result<()> {
             let v = core::init_repo(&cwd, &author, &format!("{author}@local"))?;
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
-        Commands::Seal { file, message, author } => {
-            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author)?;
+        Commands::Seal { file, message, author, timestamp, tsa_url } => {
+            let tsa = if timestamp { Some(tsa_url.as_str()) } else { None };
+            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author, tsa)?;
             println!("{}", serde_json::to_string_pretty(&colophon)?);
         }
         Commands::Verify { commit } => {

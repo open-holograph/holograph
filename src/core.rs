@@ -93,6 +93,8 @@ pub struct Colophon {
     pub chain_root: String,
     pub signature: String,
     pub pq_signature: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tsa_token: Option<String>,
 }
 
 pub struct ReplayResult {
@@ -437,7 +439,56 @@ pub fn checkpoint_external(repo: &Path, rel_path: &str) -> Result<Option<String>
     Ok(Some(append_chunk(repo, rel_path, vec![ev], None)?))
 }
 
-pub fn seal_file(repo: &Path, rel_path: &str, message: &str, author: &str) -> Result<(Colophon, ReplayResult)> {
+pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String> {
+    if digest_32.len() != 32 {
+        bail!("expected 32-byte SHA-256 digest");
+    }
+    // Minimal RFC 3161 TimeStampReq DER for SHA-256 with certReq=TRUE (60 bytes)
+    let mut req = Vec::with_capacity(60);
+    req.extend_from_slice(&[
+        0x30, 0x3a, 0x02, 0x01, 0x01, 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09,
+        0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00,
+        0x04, 0x20,
+    ]);
+    req.extend_from_slice(digest_32);
+    req.extend_from_slice(&[0x01, 0x01, 0xff]);
+
+    let mut child = Command::new("curl")
+        .args([
+            "-sf",
+            "--max-time",
+            "10",
+            "-H",
+            "Content-Type: application/timestamp-query",
+            "--data-binary",
+            "@-",
+            tsa_url,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("failed to run curl for RFC 3161 timestamp")?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(&req)?;
+    }
+    let out = child.wait_with_output()?;
+    if !out.status.success() || out.stdout.is_empty() {
+        bail!(
+            "RFC 3161 TSA request failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(B64.encode(&out.stdout))
+}
+
+pub fn seal_file(
+    repo: &Path,
+    rel_path: &str,
+    message: &str,
+    author: &str,
+    tsa_url: Option<&str>,
+) -> Result<(Colophon, ReplayResult)> {
     let actual_text = fs::read_to_string(repo.join(rel_path))?;
     let ref_name = ref_name_for_file(rel_path);
     let head_sha = get_ref(repo, &ref_name).ok_or_else(|| anyhow!("no compose chain for {rel_path}"))?;
@@ -484,8 +535,20 @@ pub fn seal_file(repo: &Path, rel_path: &str, message: &str, author: &str) -> Re
         .map_err(|e| anyhow!("ML-DSA sign: {e}"))?;
     let pq_sig_b64 = B64.encode(pq_sig);
 
+    let tsa_token = match tsa_url {
+        Some(url) => {
+            let payload_hash = Sha256::digest(&payload_bytes);
+            Some(fetch_rfc3161_timestamp(&payload_hash, url)?)
+        }
+        None => None,
+    };
+
     run_git(&["add", rel_path], repo, None)?;
     let s = &replayed.stats;
+    let tsa_trailer = match &tsa_token {
+        Some(tok) => format!("Compose-TSA-Token: {tok}\n"),
+        None => String::new(),
+    };
     let commit_msg = format!(
         "{message}\n\n\
         Compose-Spec: {SPEC_VERSION}\n\
@@ -498,7 +561,8 @@ pub fn seal_file(repo: &Path, rel_path: &str, message: &str, author: &str) -> Re
         Compose-Created-At: {created_at}\n\
         Compose-Seismograph: {}\n\
         Compose-Signature: {sig_b64}\n\
-        Compose-PQ-Signature: {pq_sig_b64}\n",
+        Compose-PQ-Signature: {pq_sig_b64}\n\
+        {tsa_trailer}",
         s.keystrokes, s.deletions, s.pastes, s.external_edits, s.median_dwell_ms, s.duration_ms,
         replayed.seismograph
     );
@@ -524,6 +588,7 @@ pub fn seal_file(repo: &Path, rel_path: &str, message: &str, author: &str) -> Re
         chain_root: head_sha,
         signature: sig_b64,
         pq_signature: pq_sig_b64,
+        tsa_token,
     };
     Ok((colophon, replayed))
 }
@@ -614,6 +679,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         chain_root: chain_root.clone(),
         signature: t["Compose-Signature"].clone(),
         pq_signature: t.get("Compose-PQ-Signature").cloned().unwrap_or_default(),
+        tsa_token: t.get("Compose-TSA-Token").cloned(),
     };
     Ok((colophon, replayed))
 }

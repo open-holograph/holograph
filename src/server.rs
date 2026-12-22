@@ -181,7 +181,7 @@ async fn seal_doc(
     let fname = safe_filename(&filename);
     let msg = body.message.unwrap_or_else(|| format!("Seal {fname}"));
     let author = get_author(&headers);
-    match core::seal_file(&st.repo, &fname, &msg, &author) {
+    match core::seal_file(&st.repo, &fname, &msg, &author, None) {
         Ok((colophon, replayed)) => Json(json!({
             "colophon": colophon,
             "seismograph_raw": replayed.seismograph_raw,
