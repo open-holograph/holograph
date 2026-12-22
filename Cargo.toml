@@ -2,6 +2,7 @@
 name = "git-holograph"
 version = "0.2.0"
 edition = "2021"
+license = "MIT"
 description = "Local software & hardware verification of written text via git (ECDSA-P256 + ML-DSA-65)"
 
 [dependencies]

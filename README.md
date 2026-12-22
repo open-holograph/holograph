@@ -12,12 +12,9 @@ Single 1.6 MB Rust binary. No database, no external services, no build step—ju
 
 ## Local Installation
 
-### Pre-Built Binaries (macOS & Linux)
-Download the latest binary from **GitHub Releases**, make it executable, and place it on your `PATH`:
-
+### One-Line Install (macOS & Linux)
 ```bash
-chmod +x git-holograph-*
-sudo mv git-holograph-* /usr/local/bin/git-holograph
+curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
 ```
 
 ### From Source (Rust)
