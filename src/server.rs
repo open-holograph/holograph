@@ -170,6 +170,9 @@ async fn handle_ws(mut socket: WebSocket, st: Arc<AppState>, fname: String) {
 #[derive(Deserialize)]
 struct SealReq {
     message: Option<String>,
+    #[serde(default)]
+    timestamp: bool,
+    webauthn: Option<core::WebAuthnProof>,
 }
 
 async fn seal_doc(
@@ -181,7 +184,8 @@ async fn seal_doc(
     let fname = safe_filename(&filename);
     let msg = body.message.unwrap_or_else(|| format!("Seal {fname}"));
     let author = get_author(&headers);
-    match core::seal_file(&st.repo, &fname, &msg, &author, None) {
+    let tsa = if body.timestamp { Some("https://freetsa.org/tsr") } else { None };
+    match core::seal_file(&st.repo, &fname, &msg, &author, tsa, body.webauthn) {
         Ok((colophon, replayed)) => Json(json!({
             "colophon": colophon,
             "seismograph_raw": replayed.seismograph_raw,

@@ -61,6 +61,22 @@ pub struct Stats {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TsaAnchor {
+    pub chunk_sha: String,
+    pub tsa_token: String,
+    pub recorded_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebAuthnProof {
+    pub credential_id: String,
+    pub authenticator_data: String,
+    pub client_data_json: String,
+    pub signature: String,
+    pub challenge_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SealPayload {
     pub attestation: String,
     pub author: String,
@@ -70,6 +86,8 @@ pub struct SealPayload {
     pub seismograph: String,
     pub stats: Stats,
     pub text_sha256: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tsa_anchors: Vec<TsaAnchor>,
     pub version: String,
 }
 
@@ -95,6 +113,10 @@ pub struct Colophon {
     pub pq_signature: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tsa_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tsa_anchors: Vec<TsaAnchor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webauthn: Option<WebAuthnProof>,
 }
 
 pub struct ReplayResult {
@@ -482,17 +504,50 @@ pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String
     Ok(B64.encode(&out.stdout))
 }
 
+pub fn tsa_ref_name_for_file(rel_path: &str) -> String {
+    let clean = rel_path.trim_matches('/').replace('\\', "/");
+    format!("refs/compose-tsa/{clean}")
+}
+
+pub fn load_tsa_anchors(repo: &Path, rel_path: &str) -> Vec<TsaAnchor> {
+    let ref_name = tsa_ref_name_for_file(rel_path);
+    match get_ref(repo, &ref_name) {
+        Some(sha) => cat_object(repo, &sha)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Vec<TsaAnchor>>(&b).ok())
+            .unwrap_or_default(),
+        None => Vec::new(),
+    }
+}
+
+pub fn append_tsa_anchor(repo: &Path, rel_path: &str, chunk_sha: &str, tsa_url: &str) -> Result<TsaAnchor> {
+    let hash = Sha256::digest(chunk_sha.as_bytes());
+    let tsa_token = fetch_rfc3161_timestamp(&hash, tsa_url)?;
+    let anchor = TsaAnchor {
+        chunk_sha: chunk_sha.to_string(),
+        tsa_token,
+        recorded_at_ms: now_ms(),
+    };
+    let mut list = load_tsa_anchors(repo, rel_path);
+    list.push(anchor.clone());
+    let sha = hash_object_write(repo, &canonical_json(&list)?)?;
+    run_git(&["update-ref", &tsa_ref_name_for_file(rel_path), &sha], repo, None)?;
+    Ok(anchor)
+}
+
 pub fn seal_file(
     repo: &Path,
     rel_path: &str,
     message: &str,
     author: &str,
     tsa_url: Option<&str>,
+    webauthn: Option<WebAuthnProof>,
 ) -> Result<(Colophon, ReplayResult)> {
     let actual_text = fs::read_to_string(repo.join(rel_path))?;
     let ref_name = ref_name_for_file(rel_path);
     let head_sha = get_ref(repo, &ref_name).ok_or_else(|| anyhow!("no compose chain for {rel_path}"))?;
     let chain = load_chain(repo, &head_sha)?;
+    let chain_shas: HashSet<&str> = chain.iter().map(|(s, _)| s.as_str()).collect();
     let replayed = replay_chain(&chain)?;
     if replayed.text != actual_text {
         bail!(
@@ -502,9 +557,19 @@ pub fn seal_file(
         );
     }
 
+    // Collect only mid-session TSA anchors whose chunk_sha is actually in this verified chain
+    let tsa_anchors: Vec<TsaAnchor> = load_tsa_anchors(repo, rel_path)
+        .into_iter()
+        .filter(|a| chain_shas.contains(a.chunk_sha.as_str()))
+        .collect();
+
     let text_sha256 = hex::encode(Sha256::digest(actual_text.as_bytes()));
     let created_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let attestation = "local:ecdsa-p256+ml-dsa-65".to_string();
+    let attestation = if webauthn.is_some() {
+        "webauthn-enclave:ecdsa-p256+ml-dsa-65".to_string()
+    } else {
+        "local:ecdsa-p256+ml-dsa-65".to_string()
+    };
 
     let payload = SealPayload {
         attestation: attestation.clone(),
@@ -515,6 +580,7 @@ pub fn seal_file(
         seismograph: replayed.seismograph.clone(),
         stats: replayed.stats.clone(),
         text_sha256: text_sha256.clone(),
+        tsa_anchors: tsa_anchors.clone(),
         version: SPEC_VERSION.to_string(),
     };
     let payload_bytes = canonical_json(&payload)?;
@@ -549,6 +615,15 @@ pub fn seal_file(
         Some(tok) => format!("Compose-TSA-Token: {tok}\n"),
         None => String::new(),
     };
+    let anchors_trailer = if !tsa_anchors.is_empty() {
+        format!("Compose-TSA-Anchors: {}\n", compress_b64(&canonical_json(&tsa_anchors)?)?)
+    } else {
+        String::new()
+    };
+    let webauthn_trailer = match &webauthn {
+        Some(wa) => format!("Compose-WebAuthn: {}\n", compress_b64(&canonical_json(wa)?)?),
+        None => String::new(),
+    };
     let commit_msg = format!(
         "{message}\n\n\
         Compose-Spec: {SPEC_VERSION}\n\
@@ -562,7 +637,7 @@ pub fn seal_file(
         Compose-Seismograph: {}\n\
         Compose-Signature: {sig_b64}\n\
         Compose-PQ-Signature: {pq_sig_b64}\n\
-        {tsa_trailer}",
+        {tsa_trailer}{anchors_trailer}{webauthn_trailer}",
         s.keystrokes, s.deletions, s.pastes, s.external_edits, s.median_dwell_ms, s.duration_ms,
         replayed.seismograph
     );
@@ -589,6 +664,8 @@ pub fn seal_file(
         signature: sig_b64,
         pq_signature: pq_sig_b64,
         tsa_token,
+        tsa_anchors,
+        webauthn,
     };
     Ok((colophon, replayed))
 }
@@ -622,10 +699,26 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
     }
 
     let chain = load_chain(repo, chain_root)?;
+    let chain_shas: HashSet<&str> = chain.iter().map(|(s, _)| s.as_str()).collect();
     let replayed = replay_chain(&chain)?;
     if replayed.text != committed_text {
         bail!("replayed chain does not match committed file");
     }
+
+    let tsa_anchors: Vec<TsaAnchor> = t
+        .get("Compose-TSA-Anchors")
+        .and_then(|gz| decompress_b64(gz).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    for a in &tsa_anchors {
+        if !chain_shas.contains(a.chunk_sha.as_str()) {
+            bail!("TSA anchor {} is not part of the verified keystroke chain", a.chunk_sha);
+        }
+    }
+    let webauthn: Option<WebAuthnProof> = t
+        .get("Compose-WebAuthn")
+        .and_then(|gz| decompress_b64(gz).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok());
 
     let payload = SealPayload {
         attestation: t["Compose-Attestation"].clone(),
@@ -636,6 +729,7 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         seismograph: t["Compose-Seismograph"].clone(),
         stats: replayed.stats.clone(),
         text_sha256: t["Compose-Text-SHA256"].clone(),
+        tsa_anchors: tsa_anchors.clone(),
         version: t["Compose-Spec"].clone(),
     };
     let payload_bytes = canonical_json(&payload)?;
@@ -680,6 +774,8 @@ pub fn verify_commit(repo: &Path, commit_ref: &str) -> Result<(Colophon, ReplayR
         signature: t["Compose-Signature"].clone(),
         pq_signature: t.get("Compose-PQ-Signature").cloned().unwrap_or_default(),
         tsa_token: t.get("Compose-TSA-Token").cloned(),
+        tsa_anchors,
+        webauthn,
     };
     Ok((colophon, replayed))
 }
@@ -716,6 +812,7 @@ pub fn verify_proof_md_content(content: &str) -> Result<Value> {
         seismograph: colophon.seismograph.clone(),
         stats: colophon.stats.clone(),
         text_sha256: colophon.text_sha256.clone(),
+        tsa_anchors: colophon.tsa_anchors.clone(),
         version: colophon.version.clone(),
     };
     let payload_bytes = canonical_json(&payload)?;

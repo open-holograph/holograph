@@ -88,7 +88,7 @@ async fn main() -> Result<()> {
         }
         Commands::Seal { file, message, author, timestamp, tsa_url } => {
             let tsa = if timestamp { Some(tsa_url.as_str()) } else { None };
-            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author, tsa)?;
+            let (colophon, _) = core::seal_file(&cwd, &file, &message, &author, tsa, None)?;
             println!("{}", serde_json::to_string_pretty(&colophon)?);
         }
         Commands::Verify { commit } => {
@@ -122,13 +122,8 @@ async fn main() -> Result<()> {
                     if let Ok(Some(sha)) = core::checkpoint_external(&cwd, &file) {
                         println!("  recorded chunk {}", &sha[..8]);
                         if anchor_secs > 0 && (!anchored_first || last_anchor.elapsed().as_secs() >= anchor_secs) {
-                            let hash = <sha2::Sha256 as sha2::Digest>::digest(sha.as_bytes());
-                            match core::fetch_rfc3161_timestamp(&hash, &tsa_url) {
-                                Ok(tok) => {
-                                    let anchor_ref = format!("refs/compose-tsa/{}", file.trim_matches('/'));
-                                    if let Ok(blob) = core::hash_object_write(&cwd, tok.as_bytes()) {
-                                        let _ = core::run_git(&["update-ref", &anchor_ref, &blob], &cwd, None);
-                                    }
+                            match core::append_tsa_anchor(&cwd, &file, &sha, &tsa_url) {
+                                Ok(_) => {
                                     println!("  anchored UTC timestamp via {} (chunk {})", tsa_url, &sha[..8]);
                                     anchored_first = true;
                                     last_anchor = std::time::Instant::now();
