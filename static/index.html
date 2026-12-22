@@ -640,7 +640,8 @@
         if (!res.ok) { alert(data.detail || "Seal failed"); return; }
         const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
         const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
-        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${dwell} · <strong>${secs}s</strong>`;
+        const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
+        specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps}${dwell} · <strong>${secs}s</strong>`;
         specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
         statusProof.textContent = `■ sealed · ${c.commit.slice(0, 8)} · verified`;
         lastSealedCommit = c.commit; updateDownloadHref();
@@ -762,7 +763,8 @@
       vColophonData = data.colophon;
       updateVerifyId();
       const c = data.colophon, s = c.stats, secs = (s.duration_ms / 1000).toFixed(1);
-      vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
+      const jumps = s.cursor_jumps ? ` · <strong>${s.cursor_jumps}</strong> jumps` : "";
+      vSpecStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${jumps} · <strong>${secs}s</strong>`;
       vSpecCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${data.verified ? "intact" : "INVALID"}`;
       if (!data.verified) {
         const reasons = [];

@@ -50,6 +50,8 @@ pub struct Chunk {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Stats {
+    #[serde(default)]
+    pub cursor_jumps: usize,
     pub deletions: usize,
     pub duration_ms: i64,
     pub external_edits: usize,
@@ -293,6 +295,8 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
     let mut deletions = 0usize;
     let mut pastes = 0usize;
     let mut external_edits = 0usize;
+    let mut cursor_jumps = 0usize;
+    let mut last_pos: Option<usize> = None;
     let mut dwell_times: Vec<i64> = Vec::new();
     let mut first_ts: Option<i64> = None;
     let mut last_ts: Option<i64> = None;
@@ -305,6 +309,12 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
         }
         last_ts = Some(chunk.server_ts_ms);
         for ev in &chunk.events {
+            if let Some(lp) = last_pos {
+                if ev.pos + 20 < lp {
+                    cursor_jumps += 1;
+                }
+            }
+            last_pos = Some(ev.pos);
             if ev.dwell_ms > 0 {
                 dwell_times.push(ev.dwell_ms);
             }
@@ -365,6 +375,7 @@ pub fn replay_chain(chain: &[(String, Chunk)]) -> Result<ReplayResult> {
     Ok(ReplayResult {
         text: buf,
         stats: Stats {
+            cursor_jumps,
             deletions,
             duration_ms,
             external_edits,
