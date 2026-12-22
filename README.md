@@ -24,9 +24,9 @@ pip install -r requirements.txt
 
 ### Run the Local Editor
 ```bash
-REPO_DIR=./my-writings uvicorn server:app --host 127.0.0.1 --port 8000
+./git_compose.py serve
 ```
-Open `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside `./my-writings/.git/`.
+Open `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory—no Docker, no Kubernetes, no external server required.
 
 ### Optional: Install the `git compose` CLI
 ```bash

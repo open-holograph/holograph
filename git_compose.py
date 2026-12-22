@@ -413,6 +413,10 @@ def main():
     p_exp = sub.add_parser("export", help="Export cleartext-signed .proof.md")
     p_exp.add_argument("commit", nargs="?", default="HEAD")
 
+    p_srv = sub.add_parser("serve", help="Run the local writing editor")
+    p_srv.add_argument("--host", default="127.0.0.1")
+    p_srv.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args()
     repo = Path.cwd()
 
@@ -424,6 +428,11 @@ def main():
         print(json.dumps(verify_commit(repo, args.commit), indent=2))
     elif args.cmd == "export":
         print(export_proof_md(repo, args.commit))
+    elif args.cmd == "serve":
+        import uvicorn
+        os.environ["REPO_DIR"] = str(repo)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        uvicorn.run("server:app", host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

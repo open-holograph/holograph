@@ -33,6 +33,15 @@ def safe_filename(name: str) -> str:
     return clean
 
 
+@app.get("/api/config")
+def get_config(request: Request):
+    has_auth = bool(
+        request.headers.get("x-forwarded-preferred-username")
+        or request.headers.get("x-forwarded-user")
+    )
+    return {"auth_enabled": has_auth, "author": get_author(request)}
+
+
 @app.get("/api/docs")
 def list_docs():
     files = sorted(p.name for p in REPO_DIR.glob("*.md") if p.is_file())
