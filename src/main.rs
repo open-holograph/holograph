@@ -7,7 +7,7 @@ use std::env;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "git-compose", about = "Proof-of-Composition writing instrument and Git extension")]
+#[command(name = "git-holograph", about = "Local software & hardware verification of written text via git")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

@@ -1,63 +1,64 @@
-# git-compose
+# git-holograph
 
 > *"That which withers in the age of mechanical reproduction is the aura of the work of art."* — Walter Benjamin
 
-A lightweight, local-first **Proof-of-Composition** writing instrument and Git extension.
+Local software & hardware verification of written text via git.
 
-Instead of relying on unreliable post-hoc AI text detectors, `git-compose` records the real-time trajectory of your writing as immutable, hash-chained blobs inside `.git/objects/` (`refs/compose/*`), seals drafts into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports self-contained `.proof.md` files that anyone can verify offline.
+In law and literature, a **holograph** is a document written entirely in the hand of its author. Instead of relying on unreliable post-hoc AI text detectors, `git-holograph` records the real-time keystroke trajectory of your writing as immutable, hash-chained blobs inside `.git/objects/` (`refs/compose/*`), seals drafts into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports self-contained `.proof.md` files that anyone can verify offline.
 
-No database, no external services, no build step—just Git, Python, and a single HTML file.
+Single 1.6 MB Rust binary. No database, no external services, no build step—just Git and `git-holograph`.
 
 ---
 
 ## Local Installation
 
-Requires **Git** and **Python 3.10+**.
+Requires **Git** and **Rust (cargo)**.
 
 ```bash
-git clone <your-repo-url> git-compose
-cd git-compose
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+git clone <your-repo-url> git-holograph
+cd git-holograph
+cargo install --path .
 ```
 
 ### Run the Local Editor
 ```bash
-./git_compose.py serve
+git holograph serve
 ```
-Open `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory—no Docker, no Kubernetes, no external server required.
+Open `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory.
 
-### Optional: Install the `git compose` CLI
+### CLI Usage
 ```bash
-chmod +x git_compose.py
-sudo ln -sf "$(pwd)/git_compose.py" /usr/local/bin/git-compose
-
-# Use as a native Git subcommand inside any repo
-cd my-writings
-git compose verify HEAD
-git compose export HEAD > essay.proof.md
+git holograph init --author tom
+git holograph seal essay.md -m "First draft"
+git holograph verify HEAD
+git holograph export HEAD > essay.proof.md
+git holograph pubkey > git-holograph.json
+git holograph checkpoint essay.md
 ```
 
 ---
 
-## How It Works
+## Drop-In Web Widget
 
-1. **Git as the Database**: As you type, keystroke deltas (`ins`, `del`, `paste`) and millisecond timings (`dt_ms`) are written locally as content-addressed Git blobs (`git hash-object -w`) under `refs/compose/<file>`.
-2. **Cryptographic Seal (`git compose seal`)**: Replays the entire hash chain from genesis to confirm it reproduces your file byte-for-byte, computes composition stats and a cadence seismograph, signs the canonical colophon with **ECDSA-P256 + ML-DSA-65**, and creates a normal Git commit with `Compose-*` trailers.
-3. **Portable `.proof.md` Format (`proof-of-composition/0.2-pq`)**: Exporting produces a plain Markdown file with an embedded JSON colophon (`<!-- proof-of-composition/0.2-pq ... -->`) containing the stats, compressed seismograph, compressed replay events, public keys, and hybrid signatures. Upload any `.proof.md` back into the editor to verify it and scrub through the keystroke replay.
+Include `widget/git-holograph-widget.js` on any webpage to render a client-side verified colophon, cadence seismograph, and keystroke replay scrubber:
+
+```html
+<div data-git-compose="./essay.proof.md"></div>
+<script src="./widget/git-holograph-widget.js"></script>
+```
 
 ---
 
 ## Optional: Run with Docker
 
 ```bash
-docker build -t git-compose .
-docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-compose
+docker build -t git-holograph .
+docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 ```
 
 ---
 
-## Hardware Attestation (Future-Ready)
+## Threat Model & Hardware Attestation
 
-The attestation field (`local:ecdsa-p256+ml-dsa-65`) is designed to be swapped for an inline USB hardware keystroke notary (e.g., RP2040 + ATECC608B) without changing the `.git` storage format or `.proof.md` spec.
+- **Software mode**: Proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or `xdotool`) from scripting synthetic keystrokes.
+- **Hardware attestation**: An inline USB device (e.g., RP2040 with USB-A Host + ATECC608B secure element) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing entirely, leaving only the analog hole.
