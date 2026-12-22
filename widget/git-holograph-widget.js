@@ -104,13 +104,15 @@
     shadow.innerHTML = `
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, sans-serif; border-radius: 0; }
-        .box { background: #181818; color: #f0f0f0; border: 1px solid #4a4a4a; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-        .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: #a8a8a8; }
-        .row strong { color: #f0f0f0; font-weight: 500; }
-        canvas { width: 100%; height: 40px; background: #111111; border: 1px solid #333333; display: block; }
-        .bar { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #a8a8a8; }
-        input[type="range"] { flex: 1; accent-color: #f0f0f0; }
-        .replay { display: none; background: #111111; border: 1px solid #333333; padding: 10px 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; color: #d4d4d4; max-height: 200px; overflow-y: auto; }
+        .box { background: var(--surface, #181818); color: var(--ink, #f0f0f0); border: 1px solid var(--border, #4a4a4a); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+        .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-2, #a8a8a8); }
+        .row strong { color: var(--ink, #f0f0f0); font-weight: 500; }
+        canvas { width: 100%; height: 40px; background: var(--bg, #111111); border: 1px solid var(--rule, #333333); display: block; }
+        .bar { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--ink-2, #a8a8a8); }
+        input[type="range"] { flex: 1; -webkit-appearance: none; appearance: none; height: 1px; background: var(--border, #4a4a4a); outline: none; cursor: pointer; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 14px; background: var(--ink, #f0f0f0); border: none; border-radius: 0; }
+        input[type="range"]::-moz-range-thumb { width: 10px; height: 14px; background: var(--ink, #f0f0f0); border: none; border-radius: 0; }
+        .replay { display: none; background: var(--bg, #111111); border: 1px solid var(--rule, #333333); padding: 10px 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; color: var(--ink, #d4d4d4); max-height: 200px; overflow-y: auto; }
         .replay.open { display: block; }
       </style>
       <div class="box">
