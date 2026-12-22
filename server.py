@@ -39,7 +39,16 @@ def get_config(request: Request):
         request.headers.get("x-forwarded-preferred-username")
         or request.headers.get("x-forwarded-user")
     )
-    return {"auth_enabled": has_auth, "author": get_author(request)}
+    return {
+        "auth_enabled": has_auth,
+        "author": get_author(request),
+        "fingerprint": gc.key_fingerprint(REPO_DIR),
+    }
+
+
+@app.get("/api/pubkey")
+def get_pubkey(request: Request):
+    return gc.export_identity_json(REPO_DIR, author=get_author(request))
 
 
 @app.get("/api/docs")

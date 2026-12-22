@@ -232,6 +232,19 @@
     let flushTimer = null;
     let isPaste = false;
     let sealedEvents = [];
+    const keyDownTimes = new Map();
+    let lastDwellMs = 0;
+
+    editor.addEventListener("keydown", (e) => {
+      if (!e.repeat) keyDownTimes.set(e.key, performance.now());
+    });
+    editor.addEventListener("keyup", (e) => {
+      const t0 = keyDownTimes.get(e.key);
+      if (t0 !== undefined) {
+        lastDwellMs = Math.max(1, Math.round(performance.now() - t0));
+        keyDownTimes.delete(e.key);
+      }
+    });
 
     function connect(filename) {
       if (ws) ws.close();
@@ -280,11 +293,11 @@
       const insText = cur.slice(start, endCur);
 
       if (delLen > 0) {
-        pendingEvents.push({ op: "del", pos: start, len: delLen, dt_ms: dt });
+        pendingEvents.push({ op: "del", pos: start, len: delLen, dt_ms: dt, dwell_ms: lastDwellMs });
       }
       if (insText.length > 0) {
         const op = (isPaste || insText.length > 12) ? "paste" : "ins";
-        pendingEvents.push({ op, pos: start, text: insText, dt_ms: delLen > 0 ? 0 : dt });
+        pendingEvents.push({ op, pos: start, text: insText, dt_ms: delLen > 0 ? 0 : dt, dwell_ms: op === "paste" ? 0 : lastDwellMs });
       }
       isPaste = false;
       prevText = cur;
@@ -360,8 +373,10 @@
       const c = data.colophon;
       const s = c.stats;
       const secs = (s.duration_ms / 1000).toFixed(1);
-      specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
-      specCommit.textContent = `${c.commit.slice(0, 8)} · ${c.attestation} · verified`;
+      const dwell = s.median_dwell_ms ? ` · <strong>${s.median_dwell_ms}ms</strong> dwell` : "";
+      const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
+      specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
+      specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
       downloadBtn.href = `/api/export/${c.commit}`;
       sealedEvents = data.events || [];
       scrubber.max = sealedEvents.length;

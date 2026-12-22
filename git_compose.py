@@ -117,6 +117,24 @@ def load_pq_keys(repo: Path) -> Tuple[bytes, bytes]:
     return pq_priv_path.read_bytes(), pq_pub_path.read_bytes()
 
 
+def key_fingerprint(repo: Path) -> str:
+    pub_pem = load_public_key_pem(repo).encode("utf-8")
+    _, pq_pk = load_pq_keys(repo)
+    h = hashlib.sha256(pub_pem + pq_pk).hexdigest()[:16]
+    return "-".join(h[i : i + 4] for i in range(0, 16, 4))
+
+
+def export_identity_json(repo: Path, author: str = "tom") -> Dict[str, Any]:
+    _, pq_pk = load_pq_keys(repo)
+    return {
+        "spec": SPEC_VERSION,
+        "author": author,
+        "fingerprint": key_fingerprint(repo),
+        "pubkey": load_public_key_pem(repo),
+        "pq_pubkey": f"ml-dsa-65:{base64.b64encode(pq_pk).decode('ascii')}",
+    }
+
+
 def canonical_json(obj: Any) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
@@ -167,9 +185,11 @@ def replay_chain(chain: List[Tuple[str, Dict[str, Any]]]) -> Dict[str, Any]:
     keystrokes = 0
     deletions = 0
     pastes = 0
+    external_edits = 0
+    dwell_times: List[int] = []
     first_ts: Optional[int] = None
     last_ts: Optional[int] = None
-    # Seismograph: list of [dt_ms, op_code] where op_code: 1=ins, -1=del, 2=paste
+    # Seismograph: list of [dt_ms, op_code, dwell_ms] where op_code: 1=ins, -1=del, 2=paste, 3=ext
     seismograph: List[List[int]] = []
     all_events: List[Dict[str, Any]] = []
 
@@ -182,29 +202,38 @@ def replay_chain(chain: List[Tuple[str, Dict[str, Any]]]) -> Dict[str, Any]:
             op = ev.get("op")
             pos = int(ev.get("pos", len(buf)))
             dt = int(ev.get("dt_ms", 0))
+            dwell = int(ev.get("dwell_ms", 0))
+            if dwell > 0:
+                dwell_times.append(dwell)
             if op == "ins":
                 text = ev.get("text", "")
                 buf = buf[:pos] + text + buf[pos:]
                 keystrokes += len(text)
-                seismograph.append([dt, 1])
+                seismograph.append([dt, 1, dwell])
             elif op == "paste":
                 text = ev.get("text", "")
                 buf = buf[:pos] + text + buf[pos:]
                 pastes += 1
-                seismograph.append([dt, 2])
+                seismograph.append([dt, 2, dwell])
+            elif op == "ext":
+                del_len = int(ev.get("del_len", 0))
+                text = ev.get("text", "")
+                buf = buf[:pos] + text + buf[pos + del_len :]
+                external_edits += 1
+                seismograph.append([dt, 3, 0])
             elif op == "del":
                 length = int(ev.get("len", 1))
                 buf = buf[:pos] + buf[pos + length :]
                 deletions += length
-                seismograph.append([dt, -1])
+                seismograph.append([dt, -1, dwell])
             all_events.append(ev)
 
     duration_ms = max(0, (last_ts - first_ts)) if (first_ts is not None and last_ts is not None) else 0
-    # Also sum dt_ms if single chunk
     sum_dt = sum(x[0] for x in seismograph)
     if sum_dt > duration_ms:
         duration_ms = sum_dt
 
+    median_dwell_ms = sorted(dwell_times)[len(dwell_times) // 2] if dwell_times else 0
     seismo_b64 = base64.b64encode(zlib.compress(canonical_json(seismograph))).decode("ascii")
     return {
         "text": buf,
@@ -212,12 +241,42 @@ def replay_chain(chain: List[Tuple[str, Dict[str, Any]]]) -> Dict[str, Any]:
             "keystrokes": keystrokes,
             "deletions": deletions,
             "pastes": pastes,
+            "external_edits": external_edits,
+            "median_dwell_ms": median_dwell_ms,
             "duration_ms": duration_ms,
         },
         "seismograph": seismo_b64,
         "seismograph_raw": seismograph,
         "events": all_events,
     }
+
+
+def checkpoint_external(repo: Path, rel_path: str) -> Optional[str]:
+    """Record an honest 'ext' diff checkpoint if file was edited outside git-compose."""
+    file_path = repo / rel_path
+    if not file_path.exists():
+        raise FileNotFoundError(f"{file_path} does not exist")
+    actual_text = file_path.read_text(encoding="utf-8")
+    ref = ref_name_for_file(rel_path)
+    head_sha = get_ref(repo, ref)
+    prev_text = replay_chain(load_chain(repo, head_sha))["text"] if head_sha else ""
+    if prev_text == actual_text:
+        return None
+    start = 0
+    while start < len(prev_text) and start < len(actual_text) and prev_text[start] == actual_text[start]:
+        start += 1
+    end_prev, end_cur = len(prev_text), len(actual_text)
+    while end_prev > start and end_cur > start and prev_text[end_prev - 1] == actual_text[end_cur - 1]:
+        end_prev -= 1
+        end_cur -= 1
+    ev = {
+        "op": "ext",
+        "pos": start,
+        "del_len": end_prev - start,
+        "text": actual_text[start:end_cur],
+        "dt_ms": 0,
+    }
+    return append_chunk(repo, rel_path, [ev])
 
 
 def seal_file(
@@ -271,6 +330,7 @@ def seal_file(
     pq_pk_b64 = base64.b64encode(pq_pk).decode("ascii")
 
     colophon = dict(payload)
+    colophon["fingerprint"] = key_fingerprint(repo)
     colophon["pubkey"] = load_public_key_pem(repo)
     colophon["pq_pubkey"] = f"ml-dsa-65:{pq_pk_b64}"
     colophon["signature"] = sig_b64
@@ -380,6 +440,7 @@ def export_proof_md(repo: Path, commit_ref: str = "HEAD") -> str:
         "commit": v["commit"],
         "file": v["file"],
         "author": v["author"],
+        "fingerprint": key_fingerprint(repo),
         "attestation": v["attestation"],
         "pubkey": load_public_key_pem(repo),
         "pq_pubkey": f"ml-dsa-65:{base64.b64encode(pq_pk).decode('ascii')}",
@@ -413,6 +474,12 @@ def main():
     p_exp = sub.add_parser("export", help="Export cleartext-signed .proof.md")
     p_exp.add_argument("commit", nargs="?", default="HEAD")
 
+    p_pub = sub.add_parser("pubkey", help="Export public key identity JSON (for .well-known)")
+    p_pub.add_argument("--author", default="tom")
+
+    p_chk = sub.add_parser("checkpoint", help="Record an honest external-edit checkpoint")
+    p_chk.add_argument("file")
+
     p_srv = sub.add_parser("serve", help="Run the local writing editor")
     p_srv.add_argument("--host", default="127.0.0.1")
     p_srv.add_argument("--port", type=int, default=8000)
@@ -428,6 +495,11 @@ def main():
         print(json.dumps(verify_commit(repo, args.commit), indent=2))
     elif args.cmd == "export":
         print(export_proof_md(repo, args.commit))
+    elif args.cmd == "pubkey":
+        print(json.dumps(export_identity_json(repo, author=args.author), indent=2))
+    elif args.cmd == "checkpoint":
+        sha = checkpoint_external(repo, args.file)
+        print(json.dumps({"checkpoint": sha, "status": "recorded" if sha else "no_changes"}, indent=2))
     elif args.cmd == "serve":
         import uvicorn
         os.environ["REPO_DIR"] = str(repo)
