@@ -6,7 +6,7 @@ Local software and hardware verification of written text via git.
 
 In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, dwell times) natively inside `.git/objects/` (`refs/compose/*`), signs them into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file verifiable offline.
 
-Rather than relying on post-hoc AI detectors, it records the composition process itself. This produces a verifiable artifact that is costly to fake in software, and prepares the ground for **hardware-attested signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
+Rather than relying on post-hoc AI detectors, it records the composition process itself. This produces a verifiable artifact that is costly to fake in software, and prepares the ground for **DIY hardware signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
 
 ---
 
@@ -35,9 +35,11 @@ Automatically opens `http://127.0.0.1:8000` in your browser. All drafts, keystro
 ### CLI Usage
 ```bash
 git holograph init --author tom
-git holograph seal essay.md -m "First draft"
+git holograph seal essay.md -m "First draft"             # 100% offline
+git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
 git holograph verify HEAD
-git holograph export HEAD > essay.proof.md
+git holograph export HEAD > essay.proof.md               # privacy-first (no deleted drafts)
+git holograph export HEAD --include-replay > essay.proof.md
 git holograph pubkey > git-holograph.json
 git holograph checkpoint essay.md
 ```
@@ -46,7 +48,7 @@ git holograph checkpoint essay.md
 
 ## Drop-In Web Widget
 
-Include `widget/git-holograph-widget.js` on any webpage to render a client-side verified colophon, cadence seismograph, and keystroke replay scrubber:
+Include `widget/git-holograph-widget.js` on any webpage to render a client-side verified colophon and cadence seismograph (plus an interactive keystroke replay scrubber when exported with `--include-replay` / **Include replay**):
 
 ```html
 <div data-git-holograph="./essay.proof.md"></div>
@@ -70,7 +72,7 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 | Layer / Limit | What It Protects Against | What It Cannot Stop |
 | :--- | :--- | :--- |
-| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. | OS/browser automation (`Playwright`, `xdotool`) or local clock manipulation (offline timestamps are self-reported unless anchored to an external RFC 3161 TSA). |
+| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. Opt-in `--timestamp` anchors seals to an external RFC 3161 TSA (FreeTSA). | OS/browser automation (`Playwright`, `xdotool`), or local clock manipulation when `--timestamp` is not used. |
 | **DIY Hardware (RP2350-USB-A)** | PC-side software spoofing and key extraction once locked in OTP. | A dishonest owner flashing custom firmware (requires factory-locked Secure Boot + CA attestation) or plugging a second microcontroller into the USB-A port to emulate a keyboard (requires embedding inside the switch matrix). |
 | **Privacy** | Full keystroke replay (`events_gz`) is **off by default** so deleted drafts never leak. | Keystroke cadence (`seismograph`) can still act as a coarse behavioral fingerprint. |
 | **The Analog Hole** | Raises the cost of forgery from 0.5 seconds to real typing time. | A human manually re-typing AI output from another screen. |
