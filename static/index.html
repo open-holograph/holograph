@@ -5,10 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>git-holograph</title>
   <style>
+    :root {
+      --bg: #111111;
+      --surface: #181818;
+      --surface-alt: #141414;
+      --border: #4a4a4a;
+      --rule: #2b2b2b;
+      --ink: #f0f0f0;
+      --ink-2: #a8a8a8;
+      --ink-3: #7a7a7a;
+      --btn-bg: #f0f0f0;
+      --btn-ink: #111111;
+    }
+    :root[data-theme="light"] {
+      --bg: #f3f3f1;
+      --surface: #ffffff;
+      --surface-alt: #f3f3f1;
+      --border: #bdbdb8;
+      --rule: #e2e2de;
+      --ink: #161616;
+      --ink-2: #5c5c58;
+      --ink-3: #8a8a85;
+      --btn-bg: #161616;
+      --btn-ink: #ffffff;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg: #f3f3f1;
+        --surface: #ffffff;
+        --surface-alt: #f3f3f1;
+        --border: #bdbdb8;
+        --rule: #e2e2de;
+        --ink: #161616;
+        --ink-2: #5c5c58;
+        --ink-3: #8a8a85;
+        --btn-bg: #161616;
+        --btn-ink: #ffffff;
+      }
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, sans-serif; border-radius: 0; }
     html, body {
-      background: #111111;
-      color: #f0f0f0;
+      background: var(--bg);
+      color: var(--ink);
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
     }
@@ -36,8 +74,8 @@
       color: #7a7a7a;
     }
     .chassis {
-      border: 1px solid #4a4a4a;
-      background: #181818;
+      border: 1px solid var(--border);
+      background: var(--surface);
       display: flex;
       flex-direction: column;
     }
@@ -45,8 +83,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid #2b2b2b;
-      background: #181818;
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface);
       padding: 8px 12px;
       gap: 8px;
     }
@@ -61,50 +99,50 @@
       gap: 8px;
     }
     input.doc-name {
-      background: #111111;
-      color: #f0f0f0;
-      border: 1px solid #4a4a4a;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--border);
       padding: 4px 8px;
       font-size: 12px;
       width: 160px;
       outline: none;
     }
-    input.doc-name:focus { border-color: #f0f0f0; }
+    input.doc-name:focus { border-color: var(--ink); }
     button, a.btn {
-      background: #181818;
-      color: #f0f0f0;
-      border: 1px solid #4a4a4a;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
       padding: 4px 10px;
       font-size: 12px;
       cursor: pointer;
       text-decoration: none;
     }
-    button:hover, a.btn:hover { background: #262626; border-color: #8a8a8a; }
+    button:hover, a.btn:hover { background: var(--surface-alt); border-color: var(--ink); }
     button.primary {
-      background: #f0f0f0;
-      color: #111111;
-      border-color: #f0f0f0;
+      background: var(--btn-bg);
+      color: var(--btn-ink);
+      border-color: var(--btn-bg);
       font-weight: 500;
     }
-    button.primary:hover { background: #d4d4d4; }
+    button.primary:hover { opacity: 0.85; }
     .status-strip {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 8px;
-      border-bottom: 1px solid #2b2b2b;
-      background: #141414;
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface-alt);
       padding: 6px 12px;
       font-size: 11px;
-      color: #8a8a8a;
+      color: var(--ink-3);
     }
-    .status-strip strong { color: #e0e0e0; font-weight: 500; }
-    .status-pill { color: #f0f0f0; }
+    .status-strip strong { color: var(--ink); font-weight: 500; }
+    .status-pill { color: var(--ink); }
     textarea.editor {
       width: 100%;
       min-height: 58vh;
-      background: #181818;
-      color: #f0f0f0;
+      background: var(--surface);
+      color: var(--ink);
       border: none;
       padding: 18px 20px;
       font-size: 15px;
@@ -257,6 +295,7 @@
           <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
         </div>
         <div class="bar-right">
+          <button id="themeBtn" title="Cycle theme: system / light / dark">system</button>
           <button id="sealBtn" class="primary">Seal</button>
           <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
         </div>
@@ -657,6 +696,22 @@
     fetch("/api/config").then(r => r.json()).then(cfg => {
       if (cfg.auth_enabled) document.getElementById("signOutBtn").style.display = "inline-block";
     }).catch(() => {});
+
+    (function() {
+      const modes = ["system", "light", "dark"];
+      const btn = document.getElementById("themeBtn");
+      function apply(m) {
+        if (m === "system") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", m);
+        btn.textContent = m;
+        localStorage.setItem("holograph-theme", m);
+      }
+      apply(localStorage.getItem("holograph-theme") || "system");
+      btn.addEventListener("click", () => {
+        const cur = localStorage.getItem("holograph-theme") || "system";
+        apply(modes[(modes.indexOf(cur) + 1) % modes.length]);
+      });
+    })();
 
     loadDoc();
   </script>
