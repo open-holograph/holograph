@@ -27,13 +27,13 @@ cargo install --path .
 ```
 
 ### Two Ways to Write
-- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, plus a **Verify** tab.
-- **Any editor** (`git holograph watch essay.md`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed and hash-chained into `.git/objects/` automatically.
+- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, **Passkey / Touch ID Secure Enclave signing** (`□ Passkey`), and a **Verify** tab.
+- **Any editor** (`git holograph watch essay.md --anchor-secs 300`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed into `.git/objects/`, with optional periodic RFC 3161 UTC timestamps proving elapsed wall-clock duration.
 
 ### CLI Usage
 ```bash
 git holograph init --author tom
-git holograph watch essay.md                             # edit in Vim, VS Code, Obsidian, etc.
+git holograph watch essay.md --anchor-secs 300           # edit in Vim, VS Code, Obsidian + live UTC anchors
 git holograph seal essay.md -m "First draft"             # 100% offline
 git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
 git holograph verify HEAD
@@ -71,7 +71,8 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 | Layer / Limit | What It Protects Against | What It Cannot Stop |
 | :--- | :--- | :--- |
-| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. Opt-in `--timestamp` anchors seals to an external RFC 3161 TSA (FreeTSA). | OS/browser automation (`Playwright`, `xdotool`), or local clock manipulation when `--timestamp` is not used. |
+| **Software mode** | Casual copy-paste, post-seal tampering, and missing edit history. Opt-in `--timestamp` and `watch --anchor-secs` anchor mid-session and final hashes to an external RFC 3161 TSA (FreeTSA). | OS/browser automation (`Playwright`, `xdotool`), or local clock manipulation when TSA anchoring is not used. |
+| **Passkey / Secure Enclave (WebAuthn)** | Uses existing factory-locked silicon (Touch ID, Windows Hello, YubiKey) to prove live human presence at seal time with zero custom hardware. | Only attests the seal checkpoint, not individual OS-level keystrokes. |
 | **DIY Hardware (RP2350-USB-A)** | PC-side software spoofing and key extraction once locked in OTP. | A dishonest owner flashing custom firmware (requires factory-locked Secure Boot + CA attestation) or plugging a second microcontroller into the USB-A port to emulate a keyboard (requires embedding inside the switch matrix). |
 | **Privacy** | Full keystroke replay (`events_gz`) is **off by default** so deleted drafts never leak. | Keystroke cadence (`seismograph`) can still act as a coarse behavioral fingerprint. |
 | **The Analog Hole** | Raises the cost of forgery from 0.5 seconds to real typing time. | A human manually re-typing AI output from another screen. |
