@@ -64,7 +64,20 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 ---
 
-## Threat Model
+## Threat Model & Hardware Notary
 
 - **Software mode** proves wall-clock time spent, revision continuity, and post-seal integrity—defeating copy-paste and post-hoc tampering—but cannot stop OS/browser automation (e.g. Playwright, `xdotool`) from scripting synthetic keystrokes.
-- **Hardware attestation** (e.g. an inline RP2040 + ATECC608B USB dongle) signs physical switch closures in silicon before they reach the OS, eliminating software spoofing and leaving only the analog hole.
+- **Hardware mode** closes that gap by placing a tiny inline USB dongle between your keyboard and computer. Every physical keypress is hash-chained and signed in silicon *before* it reaches the OS—leaving only the analog hole (manually re-typing text from another screen).
+
+### Hardware Setup (~£10, Zero Soldering)
+1. **Buy**: **Waveshare RP2350-USB-A** (mini RP2350A board with onboard USB-C Device, USB-A PIO-USB Host, hardware SHA-256, and OTP key storage) + a USB-C data cable. *(Add a USB-C Female → USB-A Male adapter if your keyboard is USB-C.)*
+2. **Build & Flash**:
+   ```bash
+   rustup target add thumbv8m.main-none-eabihf
+   cargo install picotool
+   cd firmware && cargo build --release --target thumbv8m.main-none-eabihf
+   picotool uf2 convert target/thumbv8m.main-none-eabihf/release/holograph-notary holograph-notary.uf2
+   # Hold BOOT while plugging USB-C into your PC, then copy the .uf2 onto the RP2350 drive:
+   cp holograph-notary.uf2 /media/$USER/RP2350/
+   ```
+3. **Use**: Plug your keyboard into the dongle's USB-A port and the dongle's USB-C port into your PC. In `git holograph serve`, click **HW** in the toolbar to pair via WebHID — seals will automatically attest with your dongle's silicon key. See [`firmware/README.md`](firmware/README.md) for the 64-byte Raw HID protocol spec.
