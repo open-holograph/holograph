@@ -35,11 +35,17 @@
       font-size: 12px;
       color: #7a7a7a;
     }
+    .chassis {
+      border: 1px solid #4a4a4a;
+      background: #181818;
+      display: flex;
+      flex-direction: column;
+    }
     .bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border: 1px solid #4a4a4a;
+      border-bottom: 1px solid #2b2b2b;
       background: #181818;
       padding: 8px 12px;
       gap: 8px;
@@ -86,7 +92,7 @@
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 8px;
-      border: 1px solid #2b2b2b;
+      border-bottom: 1px solid #2b2b2b;
       background: #141414;
       padding: 6px 12px;
       font-size: 11px;
@@ -99,14 +105,14 @@
       min-height: 58vh;
       background: #181818;
       color: #f0f0f0;
-      border: 1px solid #4a4a4a;
+      border: none;
       padding: 18px 20px;
       font-size: 15px;
       line-height: 1.65;
       resize: vertical;
       outline: none;
+      display: block;
     }
-    textarea.editor:focus { border-color: #8a8a8a; }
     .colophon {
       display: none;
       border: 1px solid #4a4a4a;
@@ -152,7 +158,30 @@
     }
     .replay-bar input[type="range"] {
       flex: 1;
-      accent-color: #f0f0f0;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 1px;
+      background: #4a4a4a;
+      outline: none;
+      cursor: pointer;
+    }
+    .replay-bar input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 14px;
+      background: #f0f0f0;
+      border: none;
+      border-radius: 0;
+      cursor: pointer;
+    }
+    .replay-bar input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 14px;
+      background: #f0f0f0;
+      border: none;
+      border-radius: 0;
+      cursor: pointer;
     }
     .replay-box {
       display: none;
@@ -218,26 +247,28 @@
       <div class="intro-quote" id="introQuote">"That which withers in the age of mechanical reproduction is the aura of the work of art." — Walter Benjamin</div>
     </div>
 
-    <div class="bar">
-      <div class="bar-left">
-        <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
-        <datalist id="docList"></datalist>
-        <button id="newBtn">New</button>
-        <button id="uploadBtn">Upload</button>
-        <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
+    <div class="chassis">
+      <div class="bar">
+        <div class="bar-left">
+          <input id="docName" class="doc-name" list="docList" value="essay.md" spellcheck="false" />
+          <datalist id="docList"></datalist>
+          <button id="newBtn">New</button>
+          <button id="uploadBtn">Upload</button>
+          <input id="fileInput" type="file" accept=".md,.txt" style="display:none" />
+        </div>
+        <div class="bar-right">
+          <button id="sealBtn" class="primary">Seal</button>
+          <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
+        </div>
       </div>
-      <div class="bar-right">
-        <button id="sealBtn" class="primary">Seal</button>
-        <a id="signOutBtn" class="btn" style="display:none" href="/oauth2/sign_out?rd=https%3A%2F%2Fauth.tom%2Frealms%2Fharbor%2Fprotocol%2Fopenid-connect%2Flogout%3Fpost_logout_redirect_uri%3Dhttps%253A%252F%252Fapp.tom%26client_id%3Dapp-tom">Sign out</a>
+
+      <div class="status-strip">
+        <span id="statusPath">file: essay.md</span>
+        <span id="statusProof" class="status-pill">□ unsealed</span>
       </div>
-    </div>
 
-    <div class="status-strip">
-      <span id="statusPath">file: essay.md</span>
-      <span id="statusProof" class="status-pill">unsealed</span>
+      <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
     </div>
-
-    <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
 
     <div id="colophon" class="colophon">
       <div id="tamperBanner" class="tamper-banner"></div>
@@ -373,13 +404,13 @@
       pendingEvents = [];
       colophonEl.classList.remove("visible");
       if (data.latest_seal && data.latest_seal.matches_current) {
-        statusProof.textContent = `sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
+        statusProof.textContent = `■ sealed · ${(data.latest_seal.commit || "").slice(0, 8)} · verified`;
       } else if (data.latest_seal) {
-        statusProof.textContent = `modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
+        statusProof.textContent = `□ modified since seal (${(data.latest_seal.commit || "").slice(0, 8)})`;
       } else if (data.chain_root) {
-        statusProof.textContent = "recording in .git · unsealed";
+        statusProof.textContent = "□ recording in .git · unsealed";
       } else {
-        statusProof.textContent = "new · unsealed";
+        statusProof.textContent = "□ new · unsealed";
       }
       connect(data.file);
       refreshDocList();
@@ -415,7 +446,7 @@
       }
       isPaste = false;
       prevText = cur;
-      statusProof.textContent = "unsealed changes · recording";
+      statusProof.textContent = "□ unsealed changes · recording";
 
       clearTimeout(flushTimer);
       if (pendingEvents.length >= 20) {
@@ -524,7 +555,7 @@
         const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
         specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
         specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
-        statusProof.textContent = `sealed · ${c.commit.slice(0, 8)} · verified`;
+        statusProof.textContent = `■ sealed · ${c.commit.slice(0, 8)} · verified`;
         tamperBanner.classList.remove("visible");
         colophonEl.classList.remove("invalid");
         downloadBtn.href = `/api/export/${c.commit}`;
@@ -570,7 +601,7 @@
       const data = await res.json();
       docNameInput.value = f.name.replace(/\.proof\.md$/, ".md");
       statusPath.innerHTML = `<strong>uploaded: ${f.name}</strong>`;
-      statusProof.textContent = data.has_proof ? (data.verified ? "uploaded proof · verified" : "uploaded proof · INVALID") : "uploaded plain text · unsealed";
+      statusProof.textContent = data.has_proof ? (data.verified ? "■ uploaded proof · verified" : "× uploaded proof · INVALID") : "□ uploaded plain text · unsealed";
       editor.value = data.text || "";
       prevText = editor.value;
       if (data.has_proof) {
