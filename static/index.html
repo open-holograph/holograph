@@ -153,8 +153,8 @@
     }
     .colophon {
       display: none;
-      border: 1px solid #4a4a4a;
-      background: #181818;
+      border: 1px solid var(--border);
+      background: var(--surface);
       padding: 12px 14px;
       flex-direction: column;
       gap: 10px;
@@ -162,29 +162,29 @@
     .colophon.visible { display: flex; }
     .spec-line {
       font-size: 11px;
-      color: #a8a8a8;
+      color: var(--ink-2);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 8px;
     }
-    .spec-line strong { color: #f0f0f0; font-weight: 500; }
+    .spec-line strong { color: var(--ink); font-weight: 500; }
     .tamper-banner {
       display: none;
-      background: #f0f0f0;
-      color: #111111;
+      background: var(--btn-bg);
+      color: var(--btn-ink);
       padding: 6px 10px;
       font-size: 12px;
       font-weight: 600;
-      border: 1px solid #f0f0f0;
+      border: 1px solid var(--btn-bg);
     }
     .tamper-banner.visible { display: block; }
-    .colophon.invalid { border-color: #f0f0f0; border-width: 2px; }
+    .colophon.invalid { border-color: var(--ink); border-width: 2px; }
     canvas#seismograph {
       width: 100%;
       height: 44px;
-      background: #111111;
-      border: 1px solid #333333;
+      background: var(--bg);
+      border: 1px solid var(--border);
       display: block;
     }
     .replay-bar {
@@ -192,14 +192,14 @@
       align-items: center;
       gap: 10px;
       font-size: 11px;
-      color: #a8a8a8;
+      color: var(--ink-2);
     }
     .replay-bar input[type="range"] {
       flex: 1;
       -webkit-appearance: none;
       appearance: none;
       height: 1px;
-      background: #4a4a4a;
+      background: var(--border);
       outline: none;
       cursor: pointer;
     }
@@ -208,7 +208,7 @@
       appearance: none;
       width: 10px;
       height: 14px;
-      background: #f0f0f0;
+      background: var(--ink);
       border: none;
       border-radius: 0;
       cursor: pointer;
@@ -216,36 +216,36 @@
     .replay-bar input[type="range"]::-moz-range-thumb {
       width: 10px;
       height: 14px;
-      background: #f0f0f0;
+      background: var(--ink);
       border: none;
       border-radius: 0;
       cursor: pointer;
     }
     .replay-box {
       display: none;
-      background: #111111;
-      border: 1px solid #333333;
+      background: var(--bg);
+      border: 1px solid var(--border);
       padding: 12px;
       font-size: 13px;
       line-height: 1.55;
       white-space: pre-wrap;
-      color: #d4d4d4;
+      color: var(--ink);
       max-height: 200px;
       overflow-y: auto;
     }
     .replay-box.visible { display: block; }
     details.how {
-      border: 1px solid #333333;
-      background: #141414;
+      border: 1px solid var(--border);
+      background: var(--surface);
       font-size: 12px;
-      color: #a8a8a8;
+      color: var(--ink-2);
       line-height: 1.55;
     }
     details.how summary {
       padding: 10px 14px;
       font-size: 12px;
       font-weight: 500;
-      color: #e0e0e0;
+      color: var(--ink);
       cursor: pointer;
       list-style: none;
       display: flex;
@@ -253,9 +253,9 @@
       align-items: center;
     }
     details.how summary::-webkit-details-marker { display: none; }
-    details.how summary::after { content: "+"; color: #7a7a7a; font-size: 14px; }
+    details.how summary::after { content: "+"; color: var(--ink-2); font-size: 14px; }
     details.how[open] summary::after { content: "−"; }
-    details.how[open] summary { border-bottom: 1px solid #2b2b2b; }
+    details.how[open] summary { border-bottom: 1px solid var(--border); }
     .how-body {
       padding: 14px;
       display: flex;
@@ -266,8 +266,8 @@
       width: 100%;
       height: auto;
       display: block;
-      background: #111111;
-      border: 1px solid #2b2b2b;
+      background: var(--bg);
+      border: 1px solid var(--border);
     }
     .how ol {
       padding-left: 16px;
@@ -275,7 +275,7 @@
       flex-direction: column;
       gap: 5px;
     }
-    .how strong { color: #e0e0e0; font-weight: 500; }
+    .how strong { color: var(--ink); font-weight: 500; }
   </style>
 </head>
 <body>
@@ -335,30 +335,30 @@
       <div class="how-body">
         <p><strong>Why holograph:</strong> In law and literature, a <em>holograph</em> is a document written entirely in the hand of its author.</p>
         <svg class="how-diagram" viewBox="0 0 660 92" xmlns="http://www.w3.org/2000/svg">
-          <rect x="12" y="18" width="132" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
-          <text x="78" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">1. Keystrokes</text>
-          <text x="78" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">ins · del · dt_ms · dwell</text>
+          <rect x="12" y="18" width="132" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+          <text x="78" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">1. Keystrokes</text>
+          <text x="78" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">ins · del · dt_ms · dwell</text>
 
-          <line x1="144" y1="46" x2="176" y2="46" stroke="#666666" stroke-width="1"/>
-          <polygon points="176,43 182,46 176,49" fill="#666666"/>
+          <line x1="144" y1="46" x2="176" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
+          <polygon points="176,43 182,46 176,49" fill="var(--ink-2)"/>
 
-          <rect x="182" y="18" width="144" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
-          <text x="254" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">2. .git/objects/</text>
-          <text x="254" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">SHA-256 chain · refs/compose</text>
+          <rect x="182" y="18" width="144" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+          <text x="254" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">2. .git/objects/</text>
+          <text x="254" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">SHA-256 chain · refs/compose</text>
 
-          <line x1="326" y1="46" x2="358" y2="46" stroke="#666666" stroke-width="1"/>
-          <polygon points="358,43 364,46 358,49" fill="#666666"/>
+          <line x1="326" y1="46" x2="358" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
+          <polygon points="358,43 364,46 358,49" fill="var(--ink-2)"/>
 
-          <rect x="364" y="18" width="144" height="56" fill="#181818" stroke="#4a4a4a" stroke-width="1"/>
-          <text x="436" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">3. Hybrid Seal</text>
-          <text x="436" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">ECDSA-P256 + ML-DSA-65</text>
+          <rect x="364" y="18" width="144" height="56" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>
+          <text x="436" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">3. Hybrid Seal</text>
+          <text x="436" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">ECDSA-P256 + ML-DSA-65</text>
 
-          <line x1="508" y1="46" x2="540" y2="46" stroke="#666666" stroke-width="1"/>
-          <polygon points="540,43 546,46 540,49" fill="#666666"/>
+          <line x1="508" y1="46" x2="540" y2="46" stroke="var(--ink-2)" stroke-width="1"/>
+          <polygon points="540,43 546,46 540,49" fill="var(--ink-2)"/>
 
-          <rect x="546" y="18" width="102" height="56" fill="#181818" stroke="#f0f0f0" stroke-width="1"/>
-          <text x="597" y="42" fill="#f0f0f0" font-size="11" font-weight="500" text-anchor="middle">4. .proof.md</text>
-          <text x="597" y="58" fill="#8a8a8a" font-size="9.5" text-anchor="middle">offline verify</text>
+          <rect x="546" y="18" width="102" height="56" fill="var(--surface)" stroke="var(--ink)" stroke-width="1"/>
+          <text x="597" y="42" fill="var(--ink)" font-size="11" font-weight="500" text-anchor="middle">4. .proof.md</text>
+          <text x="597" y="58" fill="var(--ink-2)" font-size="9.5" text-anchor="middle">offline verify</text>
         </svg>
         <ol>
           <li>Type in the canvas above. Keystrokes and timings are recorded locally as immutable, hash-chained blobs inside your <code>.git/objects/</code> database (<code>refs/compose/*</code>).</li>
