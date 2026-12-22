@@ -112,6 +112,17 @@
       gap: 8px;
     }
     .spec-line strong { color: #f0f0f0; font-weight: 500; }
+    .tamper-banner {
+      display: none;
+      background: #f0f0f0;
+      color: #111111;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid #f0f0f0;
+    }
+    .tamper-banner.visible { display: block; }
+    .colophon.invalid { border-color: #f0f0f0; border-width: 2px; }
     canvas#seismograph {
       width: 100%;
       height: 44px;
@@ -211,6 +222,7 @@
     <textarea id="editor" class="editor" placeholder="Begin writing..." spellcheck="false"></textarea>
 
     <div id="colophon" class="colophon">
+      <div id="tamperBanner" class="tamper-banner"></div>
       <div class="spec-line">
         <span id="specStats"></span>
         <span id="specCommit"></span>
@@ -264,13 +276,8 @@
     <details class="how">
       <summary>Threat model &amp; hardware attestation</summary>
       <div class="how-body">
-        <p><strong>What software mode does not stop:</strong> A web or local editor alone cannot stop an AI agent with OS/browser control (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes with randomized delays and fake typos. Software mode proves wall-clock time cost, revision continuity, and tamper-evident history—not physical finger contact.</p>
-        <p><strong>Closing the gap with hardware:</strong> Placing a physical inline USB dongle between your keyboard and computer signs every switch closure in silicon before it reaches the OS. Because no software on the computer holds the private key, automated tools cannot forge keystrokes. (The only remaining theoretical limit is the analog hole: a human manually re-typing text from another screen.)</p>
-        <ol>
-          <li><strong>Hardware (~$25):</strong> Adafruit Feather RP2040 with USB Type-A Host + ATECC608B STEMMA QT secure element + STEMMA QT cable.</li>
-          <li><strong>Wire inline:</strong> Plug your USB keyboard into the RP2040's USB-A port, and connect the RP2040's USB-C port to your computer.</li>
-          <li><strong>Attest:</strong> The RP2040 forwards normal USB HID keystrokes while hash-chaining every physical keypress and signing the root with the ATECC608B's non-exportable ECDSA key—upgrading the colophon from <code>local:</code> to <code>hardware:atecc608b+ml-dsa-65</code>.</li>
-        </ol>
+        <p><strong>Software limits:</strong> Software mode proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or <code>xdotool</code>) from scripting synthetic keystrokes with randomized timing.</p>
+        <p><strong>Hardware attestation:</strong> An inline USB device (such as an RP2040 with an ATECC608B secure element) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing entirely, leaving only the analog hole (manually re-typing text from another screen).</p>
       </div>
     </details>
   </div>
@@ -281,6 +288,7 @@
     const colophonEl = document.getElementById("colophon");
     const specStats = document.getElementById("specStats");
     const specCommit = document.getElementById("specCommit");
+    const tamperBanner = document.getElementById("tamperBanner");
     const canvas = document.getElementById("seismograph");
     const scrubber = document.getElementById("scrubber");
     const replayBox = document.getElementById("replayBox");
@@ -480,6 +488,8 @@
       const ext = s.external_edits ? ` · <strong>${s.external_edits}</strong> ext` : "";
       specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes${ext}${dwell} · <strong>${secs}s</strong>`;
       specCommit.textContent = `${c.commit.slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · verified`;
+      tamperBanner.classList.remove("visible");
+      colophonEl.classList.remove("invalid");
       downloadBtn.href = `/api/export/${c.commit}`;
       sealedEvents = data.events || [];
       scrubber.max = sealedEvents.length;
@@ -521,9 +531,21 @@
         const c = data.colophon;
         const s = c.stats;
         const secs = (s.duration_ms / 1000).toFixed(1);
-        const status = data.verified ? "verified" : "TAMPERED / INVALID";
+        const status = data.verified ? "verified" : "INVALID";
         specStats.innerHTML = `<strong>${s.keystrokes}</strong> keystrokes · <strong>${s.deletions}</strong> deletions · <strong>${s.pastes}</strong> pastes · <strong>${secs}s</strong>`;
-        specCommit.textContent = `${(c.commit || "").slice(0, 8)} · ${c.attestation} · ${status}`;
+        specCommit.textContent = `${(c.commit || "").slice(0, 8)} · fp:${c.fingerprint || ""} · ${c.attestation} · ${status}`;
+        if (!data.verified) {
+          const reasons = [];
+          if (!data.text_ok) reasons.push("text modified");
+          if (!data.sig_ok) reasons.push("ECDSA invalid");
+          if (!data.pq_ok) reasons.push("ML-DSA-65 invalid");
+          tamperBanner.textContent = `Verification failed — ${reasons.join(", ") || "invalid proof"}`;
+          tamperBanner.classList.add("visible");
+          colophonEl.classList.add("invalid");
+        } else {
+          tamperBanner.classList.remove("visible");
+          colophonEl.classList.remove("invalid");
+        }
         drawSeismograph(data.seismograph_raw);
         sealedEvents = data.events || [];
         scrubber.max = sealedEvents.length;
