@@ -32,9 +32,10 @@ git holograph serve
 ```
 Automatically opens `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory.
 
-### CLI Usage
+### CLI Usage (Works With Any Editor)
 ```bash
 git holograph init --author tom
+git holograph watch essay.md                             # edit in Vim, VS Code, Obsidian, etc.
 git holograph seal essay.md -m "First draft"             # 100% offline
 git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
 git holograph verify HEAD

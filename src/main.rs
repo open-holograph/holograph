@@ -53,6 +53,13 @@ enum Commands {
     },
     /// Record an honest external-edit checkpoint into the chain
     Checkpoint { file: String },
+    /// Watch a file on disk so you can write in Vim, VS Code, Obsidian, or any editor
+    Watch {
+        file: String,
+        /// Polling interval in milliseconds
+        #[arg(long, default_value_t = 500)]
+        interval_ms: u64,
+    },
     /// Run the local writing editor
     Serve {
         #[arg(long, default_value = "127.0.0.1")]
@@ -99,6 +106,18 @@ async fn main() -> Result<()> {
                     "status": if sha.is_some() { "recorded" } else { "no_changes" }
                 }))?
             );
+        }
+        Commands::Watch { file, interval_ms } => {
+            core::init_repo(&cwd, "tom", "tom@local")?;
+            println!("git-holograph watching {} (edit in any editor; Ctrl+C to stop)", file);
+            loop {
+                if cwd.join(&file).exists() {
+                    if let Ok(Some(sha)) = core::checkpoint_external(&cwd, &file) {
+                        println!("  recorded chunk {}", &sha[..8]);
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(interval_ms)).await;
+            }
         }
         Commands::Serve { host, port, repo } => {
             let repo_dir = repo
