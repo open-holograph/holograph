@@ -1,6 +1,6 @@
 # git-compose
 
-> *"Rats who construct the labyrinth from which they plan to escape."* — Raymond Queneau
+> *"Structure has no distinct content; it is content itself."* — Claude Lévi-Strauss
 
 A lightweight, local-first **Proof-of-Composition** writing instrument and Git extension.
 
