@@ -245,7 +245,11 @@ pub async fn serve(repo: PathBuf, host: &str, port: u16) -> anyhow::Result<()> {
 
     let addr = format!("{host}:{port}");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    println!("git-holograph listening on http://{addr}");
+    let url = format!("http://{addr}");
+    println!("git-holograph listening on {url}");
+    if host == "127.0.0.1" || host == "localhost" {
+        let _ = open::that(&url);
+    }
     axum::serve(listener, app).await?;
     Ok(())
 }

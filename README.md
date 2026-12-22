@@ -12,10 +12,19 @@ Single 1.6 MB Rust binary. No database, no external services, no build step—ju
 
 ## Local Installation
 
-Requires **Git** and **Rust (cargo)**.
+### Pre-Built Binaries (macOS & Linux)
+Download the latest binary from **GitHub Releases**, make it executable, and place it on your `PATH`:
 
 ```bash
-git clone <your-repo-url> git-holograph
+chmod +x git-holograph-*
+sudo mv git-holograph-* /usr/local/bin/git-holograph
+```
+
+### From Source (Rust)
+Requires **Git** and **Rust (`cargo`)**:
+
+```bash
+git clone https://github.com/trsav/git-holograph
 cd git-holograph
 cargo install --path .
 ```
@@ -24,7 +33,7 @@ cargo install --path .
 ```bash
 git holograph serve
 ```
-Open `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory.
+Automatically opens `http://127.0.0.1:8000` in your browser. All drafts, keystroke chunks, and keys stay inside your local `.git/` directory.
 
 ### CLI Usage
 ```bash
@@ -58,7 +67,7 @@ docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
 
 ---
 
-## Threat Model & Hardware Attestation
+## Threat Model
 
-- **Software mode**: Proves wall-clock time spent, revision continuity, and post-seal integrity, but cannot stop an automated tool with OS/browser access (e.g. Playwright or `xdotool`) from scripting synthetic keystrokes.
-- **Hardware attestation**: An inline USB device (e.g., RP2040 with USB-A Host + ATECC608B secure element) placed between keyboard and computer signs physical switch closures in silicon before they reach the OS—removing software spoofing entirely, leaving only the analog hole.
+- **Software mode** proves wall-clock time spent, revision continuity, and post-seal integrity—defeating copy-paste and post-hoc tampering—but cannot stop OS/browser automation (e.g. Playwright, `xdotool`) from scripting synthetic keystrokes.
+- **Hardware attestation** (e.g. an inline RP2040 + ATECC608B USB dongle) signs physical switch closures in silicon before they reach the OS, eliminating software spoofing and leaving only the analog hole.
