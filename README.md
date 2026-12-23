@@ -6,6 +6,13 @@ A voluntary colophon and proof-of-composition standard for human-authored prose.
 
 ![git-holograph workflow: Draft, Anchor, Seal, Verify](diagram.svg)
 
+| Stage | What it does | Why |
+| :--- | :--- | :--- |
+| **1. Draft** | Records save deltas locally inside `.git/objects/` without storing deleted text. | Captures genuine drafting cadence instead of a single paste, while preserving draft privacy. |
+| **2. Anchor** | Binds periodic checkpoints to live `drand` rounds and RFC 3161 UTC timestamps. | Proves writing spanned real wall-clock time and prevents backdating or priority theft. |
+| **3. Seal** | Normalizes paragraphs into an RFC 6962 Merkle tree and signs with Ed25519. | Binds text and authorship while surviving CMS smart quotes, dashes, and HTML reformatting. |
+| **4. Verify** | Recomputes hashes, signatures, and time anchors client-side in any browser or CLI. | Reports exact, canonical, or per-paragraph partial matches without trusting any server. |
+
 **Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks explicitly note that the absence of a watermark does not prove human authorship, and light editing easily strips them. `git-holograph` records the composition process instead.
 
 In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519** (reusing your existing `~/.ssh/id_ed25519` key if desired), and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
