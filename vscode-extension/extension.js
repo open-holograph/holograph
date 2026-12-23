@@ -73,16 +73,33 @@ async function countActiveCheckpoints(repoRoot, relPath) {
   }
 }
 
+function resolveBinary(configuredPath) {
+  const trimmed = String(configuredPath || "").trim();
+  if (trimmed && trimmed !== "git-holograph") {
+    return trimmed;
+  }
+  const exeName = process.platform === "win32" ? "git-holograph.exe" : "git-holograph";
+  const bundled = path.join(__dirname, "bin", exeName);
+  if (fs.existsSync(bundled)) {
+    if (process.platform !== "win32") {
+      try { fs.chmodSync(bundled, 0o755); } catch {}
+    }
+    return bundled;
+  }
+  return trimmed || "git-holograph";
+}
+
 function createExtension(vscode) {
   const output = vscode.window.createOutputChannel("Git Holograph");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   const lastDrandMs = new Map();
+  const saveQueues = new Map();
   let warnedMissingBin = false;
 
   function cfg() {
     const c = vscode.workspace.getConfiguration("gitHolograph");
     return {
-      bin: c.get("binaryPath", "git-holograph") || "git-holograph",
+      bin: resolveBinary(c.get("binaryPath", "")),
       autoCheckpointOnSave: c.get("autoCheckpointOnSave", true),
       anchorIntervalSecs: Number(c.get("anchorIntervalSecs", 300)) || 0,
       tsaUrl: c.get("tsaUrl", "https://freetsa.org/tsr") || "https://freetsa.org/tsr"
@@ -120,21 +137,29 @@ function createExtension(vscode) {
   }
 
   async function refreshStatusBar() {
-    const ctx = activeContext();
-    if (!ctx || (!isDraftMarkdown(ctx.filePath) && !ctx.filePath.toLowerCase().endsWith(".proof.md"))) {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || editor.document.uri.scheme !== "file") {
       statusBar.hide();
       return;
     }
-    if (ctx.filePath.toLowerCase().endsWith(".proof.md")) {
+    const filePath = editor.document.uri.fsPath;
+    if (!isDraftMarkdown(filePath) && !filePath.toLowerCase().endsWith(".proof.md")) {
+      statusBar.hide();
+      return;
+    }
+    if (filePath.toLowerCase().endsWith(".proof.md")) {
       statusBar.text = "$(verified) Holograph: Verify";
       statusBar.tooltip = "Click to verify this .proof.md file";
       statusBar.command = "gitHolograph.verify";
       statusBar.show();
       return;
     }
-    if (!ctx.initialized) {
+    const ctx = activeContext();
+    if (!ctx || !ctx.initialized) {
       statusBar.text = "$(circle-outline) Holograph: Init";
-      statusBar.tooltip = "Initialize git-holograph in this repository";
+      statusBar.tooltip = ctx
+        ? "Initialize git-holograph in this repository"
+        : "Initialize Git + git-holograph in this folder";
       statusBar.command = "gitHolograph.init";
       statusBar.show();
       return;
@@ -159,31 +184,39 @@ function createExtension(vscode) {
 
     const relPath = toPosixRel(repoRoot, filePath);
     const key = `${repoRoot}::${relPath}`;
-    const now = Date.now();
-    const prev = lastDrandMs.get(key) || 0;
-    const useDrand = settings.anchorIntervalSecs > 0 && (prev === 0 || now - prev >= settings.anchorIntervalSecs * 1000);
+    const prevTask = saveQueues.get(key) || Promise.resolve();
+    const task = prevTask.then(async () => {
+      const now = Date.now();
+      const prev = lastDrandMs.get(key) || 0;
+      const useDrand = settings.anchorIntervalSecs > 0 && (prev === 0 || now - prev >= settings.anchorIntervalSecs * 1000);
 
-    const args = ["checkpoint", relPath];
-    if (useDrand) {
-      args.push("--drand");
-      lastDrandMs.set(key, now);
-    }
+      const args = ["checkpoint", relPath];
+      if (useDrand) {
+        args.push("--drand");
+        lastDrandMs.set(key, now);
+      }
 
-    try {
-      await runHolograph(args, repoRoot);
-      await refreshStatusBar();
-    } catch (e) {
-      output.appendLine(`[checkpoint] ${relPath}: ${e.message}`);
-    }
+      try {
+        await runHolograph(args, repoRoot);
+        await refreshStatusBar();
+      } catch (e) {
+        output.appendLine(`[checkpoint] ${relPath}: ${e.message}`);
+      }
+    });
+    saveQueues.set(key, task);
+    return task;
   }
 
   async function cmdInit() {
     const ctx = activeContext();
+    const editor = vscode.window.activeTextEditor;
     const folder = ctx
       ? ctx.repoRoot
       : vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0]
         ? vscode.workspace.workspaceFolders[0].uri.fsPath
-        : null;
+        : editor && editor.document.uri.scheme === "file"
+          ? path.dirname(editor.document.uri.fsPath)
+          : null;
     if (!folder) {
       vscode.window.showErrorMessage("Open a folder or Markdown file first.");
       return;
@@ -460,6 +493,7 @@ module.exports = {
   activate,
   deactivate,
   createExtension,
+  resolveBinary,
   isDraftMarkdown,
   findGitRoot,
   isHolographInitialized

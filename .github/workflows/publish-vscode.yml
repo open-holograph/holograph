@@ -7,17 +7,90 @@ on:
       - "v*"
 
 jobs:
+  build:
+    name: Build VSIX (${{ matrix.vsce_target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vsce_target: linux-x64
+            os: ubuntu-latest
+            rust_target: x86_64-unknown-linux-musl
+            bin_name: git-holograph
+          - vsce_target: darwin-arm64
+            os: macos-14
+            rust_target: aarch64-apple-darwin
+            bin_name: git-holograph
+          - vsce_target: darwin-x64
+            os: macos-14
+            rust_target: x86_64-apple-darwin
+            bin_name: git-holograph
+          - vsce_target: win32-x64
+            os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            bin_name: git-holograph.exe
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Install musl tools (Linux static build)
+        if: matrix.vsce_target == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build git-holograph (${{ matrix.rust_target }})
+        run: cargo build --release --target ${{ matrix.rust_target }}
+
+      - name: Stage bundled binary
+        shell: bash
+        run: |
+          mkdir -p vscode-extension/bin
+          cp "target/${{ matrix.rust_target }}/release/${{ matrix.bin_name }}" "vscode-extension/bin/${{ matrix.bin_name }}"
+          chmod +x "vscode-extension/bin/${{ matrix.bin_name }}" || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test VS Code extension against bundled binary
+        if: matrix.vsce_target == 'linux-x64'
+        run: node vscode-extension/test.mjs
+
+      - name: Package platform VSIX
+        working-directory: vscode-extension
+        run: npx --yes @vscode/vsce package --target ${{ matrix.vsce_target }} --no-dependencies --out "git-holograph-${{ matrix.vsce_target }}.vsix"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix-${{ matrix.vsce_target }}
+          path: vscode-extension/git-holograph-${{ matrix.vsce_target }}.vsix
+
   publish:
     name: Publish to Visual Studio Marketplace
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: vsix-artifacts
+          merge-multiple: true
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Publish via OIDC Trusted Publishing
-        working-directory: vscode-extension
-        run: npx --yes @vscode/vsce publish --oidc --no-dependencies --skip-duplicate
+
+      - name: Publish all platform VSIXs via OIDC Trusted Publishing
+        run: |
+          for f in vsix-artifacts/*.vsix; do
+            echo "Publishing $f..."
+            npx --yes @vscode/vsce publish --oidc --packagePath "$f" --skip-duplicate
+          done

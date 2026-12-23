@@ -21,8 +21,8 @@ Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-
 curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
 ```
 
-### VS Code Extension
-Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace:
+### VS Code Extension (Zero Terminal Setup)
+Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace (bundles the `git-holograph` binary for macOS, Linux, and Windows):
 ```bash
 code --install-extension TomSavage.git-holograph
 ```

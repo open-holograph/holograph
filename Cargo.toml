@@ -1,6 +1,6 @@
 [package]
 name = "git-holograph"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 license = "MIT"
 description = "Lean voluntary proof-of-composition colophon for human-authored prose (Ed25519 + Git + drand/RFC 3161)"
@@ -19,3 +19,7 @@ serde_json = "1"
 sha2 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 unicode-normalization = "0.1"
+
+[profile.release]
+strip = true
+lto = "thin"

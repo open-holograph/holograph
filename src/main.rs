@@ -142,7 +142,9 @@ async fn main() -> Result<()> {
             let email = core::default_email(&cwd);
             let ssh_path = ssh.map(|p| {
                 if let Some(rest) = p.strip_prefix("~/") {
-                    let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
+                    let home = env::var("HOME")
+                        .or_else(|_| env::var("USERPROFILE"))
+                        .unwrap_or_else(|_| ".".to_string());
                     PathBuf::from(home).join(rest)
                 } else {
                     PathBuf::from(p)

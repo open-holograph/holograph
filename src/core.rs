@@ -451,7 +451,23 @@ pub fn init_repo_with_options(
     fs::create_dir_all(repo)?;
     if !repo.join(".git").exists() {
         run_git(&["init"], repo, None)?;
+    }
+    let has_name = Command::new("git")
+        .args(["config", "user.name"])
+        .current_dir(repo)
+        .output()
+        .map(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    if !has_name {
         run_git(&["config", "user.name", author_name], repo, None)?;
+    }
+    let has_email = Command::new("git")
+        .args(["config", "user.email"])
+        .current_dir(repo)
+        .output()
+        .map(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+        .unwrap_or(false);
+    if !has_email {
         run_git(&["config", "user.email", author_email], repo, None)?;
     }
 
@@ -1697,16 +1713,30 @@ pub fn install_hooks(repo: &Path, force: bool) -> Result<()> {
         }
     }
 
+    let fallback_bin = std::env::current_exe()
+        .ok()
+        .map(|p| p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))
+        .unwrap_or_default();
+    let resolve_bin = if fallback_bin.is_empty() {
+        "BIN=\"$(command -v git-holograph 2>/dev/null || true)\"".to_string()
+    } else {
+        format!(
+            "BIN=\"$(command -v git-holograph 2>/dev/null || true)\"\n\
+             if [ -z \"$BIN\" ] && [ -x '{fallback_bin}' ]; then BIN='{fallback_bin}'; fi"
+        )
+    };
     let prep_script = format!(
         "#!/bin/sh\n{HOOK_MARKER}\n\
-         if command -v git-holograph >/dev/null 2>&1; then\n\
-           git-holograph _hook-prepare \"$1\" \"${{2:-}}\" || exit 1\n\
+         {resolve_bin}\n\
+         if [ -n \"$BIN\" ]; then\n\
+           \"$BIN\" _hook-prepare \"$1\" \"${{2:-}}\" || exit 1\n\
          fi\n"
     );
     let post_script = format!(
         "#!/bin/sh\n{HOOK_MARKER}\n\
-         if command -v git-holograph >/dev/null 2>&1; then\n\
-           git-holograph _hook-post || true\n\
+         {resolve_bin}\n\
+         if [ -n \"$BIN\" ]; then\n\
+           \"$BIN\" _hook-post || true\n\
          fi\n"
     );
     fs::write(&prep, prep_script)?;

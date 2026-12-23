@@ -4,9 +4,21 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { createExtension } = require("./extension.js");
+const { createExtension, resolveBinary } = require("./extension.js");
+
+// 0. Verify bundled binary preference when vscode-extension/bin/git-holograph exists
+const exeName = process.platform === "win32" ? "git-holograph.exe" : "git-holograph";
+const bundledPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "bin", exeName);
+if (fs.existsSync(bundledPath)) {
+  assert.equal(resolveBinary(""), bundledPath, "empty config should resolve bundled binary");
+  assert.equal(resolveBinary("git-holograph"), bundledPath, "default config should resolve bundled binary");
+} else {
+  assert.equal(resolveBinary(""), "git-holograph", "should fall back to PATH when bin/ is absent");
+}
+assert.equal(resolveBinary("/custom/path/git-holograph"), "/custom/path/git-holograph", "explicit override wins");
 
 const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "holograph-vscode-test-"));
 const repoDir = path.join(tmpBase, "blog");
@@ -83,7 +95,18 @@ const mockVscode = {
 
 const ext = createExtension(mockVscode);
 
-// 1. Before init, status bar prompts to Init
+// 1. Even in a brand-new plain folder (no .git yet), status bar still shows Holograph: Init
+const plainDir = path.join(tmpBase, "plain-notes");
+fs.mkdirSync(plainDir);
+const plainFile = path.join(plainDir, "notes.md");
+fs.writeFileSync(plainFile, "Plain markdown.\n", "utf8");
+mockVscode.window.activeTextEditor.document.uri.fsPath = plainFile;
+await ext.refreshStatusBar();
+assert.equal(ext.statusBar.visible, true);
+assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Init");
+
+// Switch back to repoDir essay.md
+mockVscode.window.activeTextEditor.document.uri.fsPath = essayPath;
 await ext.refreshStatusBar();
 assert.equal(ext.statusBar.visible, true);
 assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Init");

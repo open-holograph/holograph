@@ -1,17 +1,16 @@
 # Git Holograph for VS Code
 
-Zero-friction proof-of-composition for Markdown inside VS Code. Zero runtime npm dependencies.
+One-click proof-of-composition for Markdown inside VS Code. Zero runtime npm dependencies. The `git-holograph` binary is bundled for macOS (Apple Silicon & Intel), Linux, and Windows.
 
 ## Install
 
-1. Install the `git-holograph` CLI (macOS & Linux):
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
-   ```
-2. Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace:
-   ```bash
-   code --install-extension TomSavage.git-holograph
-   ```
+Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace:
+
+```bash
+code --install-extension TomSavage.git-holograph
+```
+
+Only `git` is required on your machine. No separate CLI install needed.
 
 ## How It Works
 
@@ -34,7 +33,7 @@ Zero-friction proof-of-composition for Markdown inside VS Code. Zero runtime npm
 
 ## Settings
 
-- `gitHolograph.binaryPath`: Path to `git-holograph` (default `"git-holograph"`).
+- `gitHolograph.binaryPath`: Optional custom path to `git-holograph` (leave empty to use the bundled binary).
 - `gitHolograph.autoCheckpointOnSave`: Automatically record checkpoints on Markdown save (default `true`).
 - `gitHolograph.anchorIntervalSecs`: Minimum seconds between `drand` anchors while saving (default `300`; set `0` for 100% offline).
 - `gitHolograph.tsaUrl`: RFC 3161 TSA URL used when sealing with a UTC timestamp (default `"https://freetsa.org/tsr"`).
@@ -42,6 +41,6 @@ Zero-friction proof-of-composition for Markdown inside VS Code. Zero runtime npm
 ## Local Development
 
 ```bash
-ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/TomSavage.git-holograph-1.2.0
+ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/TomSavage.git-holograph-1.2.1
 ```
 Reload VS Code (`Developer: Reload Window`).

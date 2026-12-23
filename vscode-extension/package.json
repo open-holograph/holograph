@@ -2,7 +2,7 @@
   "name": "git-holograph",
   "displayName": "Git Holograph",
   "description": "Zero-friction proof-of-composition for Markdown in VS Code. Silently logs save checkpoints to Git, shows save cadence in the status bar, and seals with Ed25519.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "TomSavage",
   "license": "MIT",
   "icon": "icon.png",
@@ -74,8 +74,8 @@
       "properties": {
         "gitHolograph.binaryPath": {
           "type": "string",
-          "default": "git-holograph",
-          "description": "Path to the git-holograph CLI binary."
+          "default": "",
+          "description": "Optional custom path to the git-holograph CLI binary. Leave empty to use the bundled binary (or fall back to git-holograph on PATH)."
         },
         "gitHolograph.autoCheckpointOnSave": {
           "type": "boolean",
