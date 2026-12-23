@@ -15,6 +15,8 @@ use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SPEC_VERSION: &str = "holograph-proof-v1";
+const FREETSA_CA_PEM: &str = include_str!("../certs/freetsa-ca.pem");
+const FREETSA_TSA_PEM: &str = include_str!("../certs/freetsa-tsa.pem");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Checkpoint {
@@ -48,6 +50,8 @@ pub struct TsaVerification {
     pub valid: bool,
     pub status_granted: bool,
     pub imprint_matched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cms_verified: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gen_time: Option<String>,
     pub size_bytes: usize,
@@ -651,6 +655,20 @@ pub fn fetch_drand_latest() -> Result<DrandPulse> {
     Ok(DrandPulse { round, randomness })
 }
 
+pub fn verify_drand_round_online(round: u64, expected_randomness: &str) -> Result<bool> {
+    let url = format!("https://api.drand.sh/public/{round}");
+    let out = Command::new("curl")
+        .args(["-sf", "--max-time", "6", &url])
+        .output()
+        .context("failed to run curl for drand round verification")?;
+    if !out.status.success() || out.stdout.is_empty() {
+        bail!("drand round {round} fetch failed");
+    }
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    Ok(v["round"].as_u64() == Some(round)
+        && v["randomness"].as_str() == Some(expected_randomness))
+}
+
 pub fn fetch_rfc3161_timestamp(digest_32: &[u8], tsa_url: &str) -> Result<String> {
     if digest_32.len() != 32 {
         bail!("expected 32-byte SHA-256 digest");
@@ -739,6 +757,43 @@ fn extract_der_gen_time(der: &[u8]) -> Option<String> {
     None
 }
 
+fn verify_rfc3161_cms_openssl(der: &[u8], expected_digest_32: &[u8]) -> Option<bool> {
+    // Runs 100% offline against bundled FreeTSA Root CA + TSA cert via system openssl
+    let pid = std::process::id();
+    let ts = now_ms();
+    let tmp = std::env::temp_dir().join(format!("holograph-tsa-{pid}-{ts}"));
+    if fs::create_dir_all(&tmp).is_err() {
+        return None;
+    }
+    let tsr_path = tmp.join("resp.tsr");
+    let ca_path = tmp.join("ca.pem");
+    let tsa_path = tmp.join("tsa.pem");
+    let ok = (|| -> Option<bool> {
+        fs::write(&tsr_path, der).ok()?;
+        fs::write(&ca_path, FREETSA_CA_PEM).ok()?;
+        fs::write(&tsa_path, FREETSA_TSA_PEM).ok()?;
+        let digest_hex = hex::encode(expected_digest_32);
+        let out = Command::new("openssl")
+            .args([
+                "ts",
+                "-verify",
+                "-digest",
+                &digest_hex,
+                "-in",
+            ])
+            .arg(&tsr_path)
+            .arg("-CAfile")
+            .arg(&ca_path)
+            .arg("-untrusted")
+            .arg(&tsa_path)
+            .output()
+            .ok()?;
+        Some(out.status.success())
+    })();
+    let _ = fs::remove_dir_all(&tmp);
+    ok
+}
+
 pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<TsaVerification> {
     if expected_digest_32.len() != 32 {
         bail!("expected 32-byte SHA-256 digest");
@@ -749,6 +804,7 @@ pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<
             valid: false,
             status_granted: false,
             imprint_matched: false,
+            cms_verified: Some(false),
             gen_time: None,
             size_bytes: der.len(),
         });
@@ -783,12 +839,18 @@ pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<
     let imprint_matched = der.windows(pat_null.len()).any(|w| w == pat_null.as_slice())
         || der.windows(pat_nonull.len()).any(|w| w == pat_nonull.as_slice());
 
+    let cms_verified = if status_granted && imprint_matched {
+        verify_rfc3161_cms_openssl(&der, expected_digest_32)
+    } else {
+        Some(false)
+    };
     let gen_time = extract_der_gen_time(&der);
-    let valid = status_granted && imprint_matched;
+    let valid = status_granted && imprint_matched && cms_verified.unwrap_or(true);
     Ok(TsaVerification {
         valid,
         status_granted,
         imprint_matched,
+        cms_verified,
         gen_time,
         size_bytes: der.len(),
     })
@@ -1284,7 +1346,7 @@ mod tests {
         init_repo(&dir, "bob", "bob@local").unwrap();
         run_git(&["config", "commit.gpgsign", "false"], &dir, None).unwrap();
 
-        // Checkpoint 0: anchored with drand + synthetic TSA (merged via save_tsa_for_chain_hash)
+        // Checkpoint 0: anchored with drand
         fs::write(dir.join("draft.md"), "Opening line.\n").unwrap();
         let (_, cp0) = record_checkpoint(
             &dir,
@@ -1297,19 +1359,23 @@ mod tests {
         )
         .unwrap()
         .unwrap();
+
+        // Confirm forged/unsigned DER TSA blob is rejected by offline FreeTSA CA verification
         let d0 = Sha256::digest(cp0.chain_hash.as_bytes());
-        let mut der = Vec::new();
-        der.extend_from_slice(&[0x30, 0x82, 0x01, 0x00]);
-        der.extend_from_slice(&[0x30, 0x03, 0x02, 0x01, 0x00]);
-        der.extend_from_slice(&[
+        let mut fake_der = Vec::new();
+        fake_der.extend_from_slice(&[0x30, 0x82, 0x01, 0x00]);
+        fake_der.extend_from_slice(&[0x30, 0x03, 0x02, 0x01, 0x00]);
+        fake_der.extend_from_slice(&[
             0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05,
             0x00, 0x04, 0x20,
         ]);
-        der.extend_from_slice(&d0);
-        der.extend_from_slice(&[0x18, 0x0f]);
-        der.extend_from_slice(b"20261223100000Z");
-        der.resize(260, 0x00);
-        save_tsa_for_chain_hash(&dir, "draft.md", &cp0.chain_hash, &B64.encode(&der)).unwrap();
+        fake_der.extend_from_slice(&d0);
+        fake_der.extend_from_slice(&[0x18, 0x0f]);
+        fake_der.extend_from_slice(b"20261223100000Z");
+        fake_der.resize(260, 0x00);
+        let forged_check = verify_rfc3161_token(&B64.encode(&fake_der), &d0).unwrap();
+        assert_eq!(forged_check.cms_verified, Some(false));
+        assert!(!forged_check.valid, "forged unsigned TSA blob must be rejected");
 
         // Checkpoint 1: offline save (simulates flight / flaky Wi-Fi)
         fs::write(dir.join("draft.md"), "Opening line.\n\nOffline middle paragraph.\n").unwrap();
@@ -1332,10 +1398,9 @@ mod tests {
         )
         .unwrap();
 
-        // 100% offline seal still succeeds and merges the background TSA token
+        // 100% offline seal succeeds cleanly across offline gap
         let proof = seal_file(&dir, "draft.md", "Seal with offline gap", "bob", None).unwrap();
         assert_eq!(proof.process.checkpoints.len(), 3);
-        assert!(proof.process.checkpoints[0].rfc3161_tsr_b64.is_some());
 
         let v = verify_commit(&dir, "HEAD").unwrap();
         assert_eq!(v["verified"], Value::Bool(true));

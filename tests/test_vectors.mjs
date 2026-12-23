@@ -119,12 +119,33 @@ if (fs.existsSync(goldenPath)) {
 
   // Phase 4: Verify graceful degradation pills (Exact Bytes -> Canonical Match -> Partial Match)
   const exactRes = await Core.verifyDocument(golden.signed_proof, {
-    rawText: vectors.cases[0].markdown
+    rawText: vectors.cases[0].markdown,
+    checkDrand: false
   });
   assert.equal(exactRes.ok, true);
   assert.equal(exactRes.content_pill, "Exact Bytes");
   assert.equal(exactRes.identity_pill, "Ed25519 Author Key");
   assert.ok(exactRes.time_pill.startsWith("UTC Sandwich · 1h 4m"), exactRes.time_pill);
+
+  // Forged drand round/randomness must be caught and rejected!
+  const forgedDrandRes = await Core.verifyDocument(golden.signed_proof, {
+    rawText: vectors.cases[0].markdown,
+    fetch: async () => ({ ok: true, json: async () => ({ round: 4918201, randomness: "00".repeat(32) }) })
+  });
+  assert.equal(forgedDrandRes.ok, false);
+  assert.equal(forgedDrandRes.time_forged, true);
+  assert.equal(forgedDrandRes.time_pill, "Forged Time Anchor");
+
+  // Fake short rfc3161_tsr_b64 must be rejected even offline!
+  const fakeTsaProof = structuredClone(golden.signed_proof);
+  fakeTsaProof.process.checkpoints[1].rfc3161_tsr_b64 = "ZmFrZQ==";
+  const fakeTsaRes = await Core.verifyDocument(fakeTsaProof, {
+    rawText: vectors.cases[0].markdown,
+    checkDrand: false
+  });
+  assert.equal(fakeTsaRes.ok, false);
+  assert.equal(fakeTsaRes.time_forged, true);
+  assert.equal(fakeTsaRes.time_pill, "Forged Time Anchor");
 
   // Verify single-shot copy-paste seal is surfaced honestly as Single-shot
   const singleShotProof = structuredClone(golden.signed_proof);
@@ -132,19 +153,21 @@ if (fs.existsSync(goldenPath)) {
   singleShotProof.process.checkpoints = [
     { seq: 0, chain_hash: golden.signed_proof.process.checkpoints[1].chain_hash, delta_added: 500, delta_removed: 0 }
   ];
-  const ssRes = await Core.verifyDocument(singleShotProof, { rawText: vectors.cases[0].markdown });
+  const ssRes = await Core.verifyDocument(singleShotProof, { rawText: vectors.cases[0].markdown, checkDrand: false });
   assert.equal(ssRes.single_shot, true);
   assert.equal(ssRes.time_pill, "Single-shot · 0s");
 
   const canonRes = await Core.verifyDocument(golden.signed_proof, {
-    domRoot: parseHtmlToDom(vectors.cases[0].html)
+    domRoot: parseHtmlToDom(vectors.cases[0].html),
+    checkDrand: false
   });
   assert.equal(canonRes.ok, true);
   assert.equal(canonRes.content_pill, "Canonical Match");
 
   const editedHtml = vectors.cases[0].html.replace("really", "truly");
   const partialRes = await Core.verifyDocument(golden.signed_proof, {
-    domRoot: parseHtmlToDom(editedHtml)
+    domRoot: parseHtmlToDom(editedHtml),
+    checkDrand: false
   });
   assert.equal(partialRes.content_level, "partial");
   assert.equal(partialRes.content_pill, "Partial Match (1/2 paragraphs)");

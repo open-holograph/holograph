@@ -69,6 +69,9 @@ enum Commands {
         /// Verify Ed25519 signing key against https://github.com/<user>.keys (opt-in online)
         #[arg(long)]
         github: Option<String>,
+        /// Verify drand beacon rounds against https://api.drand.sh/public/<round> (opt-in online)
+        #[arg(long, default_value_t = false)]
+        check_time: bool,
     },
     /// Export a self-contained .proof.md file
     Export {
@@ -276,6 +279,7 @@ async fn main() -> Result<()> {
             key,
             check_domain,
             github,
+            check_time,
         } => {
             let target_path = PathBuf::from(&target);
             let mut res = if target_path.is_file() {
@@ -318,7 +322,35 @@ async fn main() -> Result<()> {
                 res["github_verified"] = serde_json::Value::Bool(gh_ok);
                 res["github_user"] = serde_json::Value::String(gh_user);
             }
-            let overall = res["verified"] == serde_json::Value::Bool(true) && identity_ok;
+            let mut drand_online_ok = true;
+            if check_time {
+                if let Some(cps) = res["proof"]["process"]["checkpoints"].as_array() {
+                    let drand_cps: Vec<(u64, String)> = cps
+                        .iter()
+                        .filter_map(|c| {
+                            Some((
+                                c["drand_round"].as_u64()?,
+                                c["drand_randomness"].as_str()?.to_string(),
+                            ))
+                        })
+                        .collect();
+                    let mut checked = Vec::new();
+                    if let Some((r, rand)) = drand_cps.first() {
+                        let ok = core::verify_drand_round_online(*r, rand)?;
+                        drand_online_ok &= ok;
+                        checked.push(*r);
+                    }
+                    if let Some((r, rand)) = drand_cps.last() {
+                        if !checked.contains(r) {
+                            let ok = core::verify_drand_round_online(*r, rand)?;
+                            drand_online_ok &= ok;
+                        }
+                    }
+                    res["drand_online_verified"] = serde_json::Value::Bool(drand_online_ok);
+                }
+            }
+            let overall =
+                res["verified"] == serde_json::Value::Bool(true) && identity_ok && drand_online_ok;
             println!("{}", serde_json::to_string_pretty(&res)?);
             if !overall {
                 anyhow::bail!("verification failed for {}", target);
