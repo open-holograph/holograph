@@ -2,7 +2,7 @@
 
 An open proof-of-composition standard for human-authored text.
 
-[Try in browser (sav.phd/seal)](https://sav.phd/seal/) · [Verify (sav.phd/verify)](https://sav.phd/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=OpenHolograph.holograph) · [SPEC.md](SPEC.md)
+[Try in browser](https://open-holograph.github.io/seal/) · [Verify](https://open-holograph.github.io/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=OpenHolograph.holograph) · [SPEC.md](SPEC.md)
 
 ![How holograph works: Write, Timestamp, Seal, Verify](diagram.svg)
 
@@ -95,7 +95,7 @@ Verify proofs client-side with zero dependencies using [`widget/holograph-widget
 Or auto-discover via `<link rel="holograph-proof" href="./essay.proof.md">`. For platforms that strip scripts (Substack, Medium, Ghost), link readers to:
 
 ```text
-https://sav.phd/verify/#article=<encoded-article-url>&proof=<encoded-proof-url>
+https://open-holograph.github.io/verify/#article=<encoded-article-url>&proof=<encoded-proof-url>
 ```
 
 If an article host blocks browser CORS, the verifier still validates the proof and displays a paste box to check paragraphs against it.
@@ -106,7 +106,7 @@ If an article host blocks browser CORS, the verifier still validates the proof a
 - [`vscode-extension/`](vscode-extension/README.md): VS Code extension with live cadence sidebar, one-click sealing, SVG card export, and bundled binaries.
 - [`extension/`](extension/README.md): Manifest V3 Chrome/Firefox extension for independent page verification.
 - [`tests/vectors/`](tests/vectors/vectors.json): Shared cross-language test vectors verified by `cargo test` and `node tests/test_vectors.mjs`.
-- [`playground/index.html`](playground/index.html): Static local mirror of [sav.phd/seal](https://sav.phd/seal/).
+- [`playground/index.html`](playground/index.html): Static local mirror of [open-holograph.github.io/seal](https://open-holograph.github.io/seal/).
 
 ## Threat Model
 

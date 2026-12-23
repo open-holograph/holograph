@@ -1696,7 +1696,7 @@ pub fn push_with_proofs(repo: &Path, remote: &str, set_url: Option<&str>) -> Res
                 "https://raw.githubusercontent.com/{owner}/{rname}/refs/compose-sealed/{head_sha}/proof.json"
             );
             let verifier_url = format!(
-                "https://sav.phd/verify/#proof={}",
+                "https://open-holograph.github.io/verify/#proof={}",
                 raw_proof_url.replace(':', "%3A").replace('/', "%2F")
             );
             out["github_graph_url"] = Value::String(graph_url);

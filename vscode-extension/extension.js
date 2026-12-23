@@ -1023,7 +1023,7 @@ function createExtension(vscode) {
           case "copyVerifier":
             if (lastPushResult && lastPushResult.verifier_url) {
               await vscode.env.clipboard.writeText(lastPushResult.verifier_url);
-              setNotice("Copied sav.phd verifier URL to clipboard.", false);
+              setNotice("Copied verifier URL to clipboard.", false);
               await refreshStatusBar();
             }
             break;
