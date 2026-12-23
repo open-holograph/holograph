@@ -75,7 +75,7 @@ Verification displays clear status pills (**Exact Bytes** / **Canonical Match** 
 
 - **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, domain-bound identity, RSS/Atom embedding, and C2PA 2.4/2.5 custom assertion mapping). Any developer can build a compliant verifier in under 200 lines of code.
 - **[`extension/`](extension/README.md):** Zero-dependency Manifest V3 Chrome/Firefox extension that detects `<link rel="holograph-proof">` passively on any page, lights up a toolbar badge, and verifies the live DOM independently of the host website.
-- **[`playground/index.html`](playground/index.html):** Zero-install static demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match` and `Partial Match` in real time.
+- **[`sav.phd/seal`](https://sav.phd/seal/)** & **[`playground/index.html`](playground/index.html):** Zero-install browser demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match`, `Partial Match`, and `Single-shot` in real time.
 - **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.
 
 ---
