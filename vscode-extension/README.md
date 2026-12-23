@@ -2,38 +2,46 @@
 
 Zero-friction proof-of-composition for Markdown inside VS Code. Zero runtime npm dependencies.
 
-## What it does
+## Install
 
-- **Automatic background checkpoints:** Every time you save a Markdown file (`.md`, `.markdown`, `.qmd`) in an initialized Git repository, the extension quietly records a save checkpoint into `.git/objects/` (`refs/compose/*`) and attaches a public `drand` round at your configured interval (default 5 minutes; degrades cleanly offline).
-- **Minimal status bar:** Displays `Holograph: N saves` in the bottom right. Click it to seal, inspect the cadence sparkline, export `.proof.md`, or push sealed proofs to GitHub.
-- **One-click GitHub sharing:** `Git Holograph: Push Sealed Proofs to Remote` pushes your branch plus `refs/compose-sealed/*` and lets you open or copy the `sav.phd/verify/#proof=...` link immediately.
+1. Install the `git-holograph` CLI (macOS & Linux):
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
+   ```
+2. Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace:
+   ```bash
+   code --install-extension TomSavage.git-holograph
+   ```
 
-## Prerequisites
+## How It Works
 
-Install the `git-holograph` CLI binary first:
+1. Open any Markdown file (`.md`, `.markdown`, `.qmd`) inside a Git repository.
+2. Click **`Holograph: Init`** in the bottom-right status bar once to configure an Ed25519 signing key (repo-local or `~/.ssh/id_ed25519`).
+3. Write normally. Every save quietly logs a privacy-preserving checkpoint into `.git/objects/` (`refs/compose/*`) and attaches a public `drand` randomness pulse at your configured interval (default 5 minutes; degrades cleanly offline). Deleted draft text is never stored.
+4. Click **`Holograph: N saves`** in the status bar when finished to seal, inspect the cadence sparkline, export `.proof.md`, or push sealed proofs to GitHub.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
-```
+## Commands
 
-## Install Locally in VS Code
-
-### Option 1: Symlink into `~/.vscode/extensions/` (fastest)
-```bash
-ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/TomSavage.git-holograph-1.2.0
-```
-Reload VS Code (`Developer: Reload Window`).
-
-### Option 2: Package as `.vsix`
-```bash
-cd vscode-extension
-npx @vscode/vsce package
-code --install-extension git-holograph-1.2.0.vsix
-```
+| Command | Action |
+| :--- | :--- |
+| `Git Holograph: Initialize Repository` | Generate a repo-local Ed25519 key or reuse `~/.ssh/id_ed25519` (+ optional domain). |
+| `Git Holograph: Seal Current File` | Commit and sign the active Markdown file (offline or with RFC 3161 UTC timestamp). |
+| `Git Holograph: Show Drafting Cadence Log` | Display the save timeline and Unicode cadence sparkline in the Output panel. |
+| `Git Holograph: Push Sealed Proofs to Remote` | Push branch + `refs/compose-sealed/*` and open or copy the `sav.phd/verify` link. |
+| `Git Holograph: Export .proof.md` | Write a self-contained `.proof.md` alongside the file. |
+| `Git Holograph: Verify Current File / HEAD` | Verify the Ed25519 signature, paragraph Merkle tree, and time anchors. |
+| `Git Holograph: Install Auto-Seal Git Hooks` | Auto-seal watched Markdown files on normal terminal `git commit`. |
 
 ## Settings
 
 - `gitHolograph.binaryPath`: Path to `git-holograph` (default `"git-holograph"`).
-- `gitHolograph.autoCheckpointOnSave`: Automatically log checkpoints on Markdown save (default `true`).
+- `gitHolograph.autoCheckpointOnSave`: Automatically record checkpoints on Markdown save (default `true`).
 - `gitHolograph.anchorIntervalSecs`: Minimum seconds between `drand` anchors while saving (default `300`; set `0` for 100% offline).
 - `gitHolograph.tsaUrl`: RFC 3161 TSA URL used when sealing with a UTC timestamp (default `"https://freetsa.org/tsr"`).
+
+## Local Development
+
+```bash
+ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/TomSavage.git-holograph-1.2.0
+```
+Reload VS Code (`Developer: Reload Window`).

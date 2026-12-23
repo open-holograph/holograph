@@ -6,9 +6,9 @@ A voluntary colophon and proof-of-composition standard for human-authored prose.
 
 ![How git-holograph works: Write, Timestamp, Seal, Verify](diagram.svg)
 
-**Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks explicitly note that the absence of a watermark does not prove human authorship, and light editing easily strips them. `git-holograph` records the composition process instead.
+**Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks note that the absence of a watermark does not prove human authorship, and light editing strips them. `git-holograph` records the composition process instead.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519** (reusing your existing `~/.ssh/id_ed25519` key if desired), and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
+In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in VS Code, Vim, Neovim, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519**, and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
 
 Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-proof-v1` binds both raw bytes and a canonical **RFC 6962 paragraph Merkle tree** (`Holograph-Norm-v1`). Typographic reformatting verifies as **Canonical Match**, and a post-publish typo fix degrades cleanly to **Partial Match (X/Y paragraphs)** while highlighting the exact modified paragraph.
 
@@ -16,9 +16,15 @@ Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-
 
 ## Install
 
-### One-Line Install (macOS & Linux)
+### CLI (macOS & Linux)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
+```
+
+### VS Code Extension
+Install **[Git Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** from the VS Code Marketplace:
+```bash
+code --install-extension TomSavage.git-holograph
 ```
 
 ### From Source (Rust)
@@ -34,23 +40,23 @@ cargo install --path .
 
 ```bash
 git holograph init --ssh --domain yourdomain.com         # reuse ~/.ssh/id_ed25519 (zero new keys) or omit --ssh
-git holograph watch essay.md --anchor-secs 300           # write in Vim, VS Code, Obsidian (non-blocking UTC anchors)
+git holograph watch essay.md --anchor-secs 300           # write in any editor (non-blocking UTC anchors)
 git holograph seal essay.md -m "First draft"             # 100% offline seal (add --timestamp for RFC 3161 TSA)
 git holograph export HEAD > essay.proof.md               # export portable .proof.md
 git holograph verify essay.proof.md --check-domain       # verify commit (HEAD) or .proof.md (+ optional --github <user>)
 ```
 
-**SSH key reuse note:** Reusing an Ed25519 SSH key is cryptographically safe because every `Holograph-Sign-v1` signature is strictly domain-separated with the `holograph-sign-v1\n` prefix and cannot be replayed as an SSH login handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; if your `~/.ssh/id_ed25519` is passphrase-protected, either run plain `git holograph init` for a dedicated repo key or point `--ssh` at a dedicated unencrypted signing key (e.g. `~/.ssh/holograph_ed25519`).
+**SSH key reuse:** Reusing an Ed25519 SSH key is cryptographically safe because every `Holograph-Sign-v1` signature is strictly domain-separated with the `holograph-sign-v1\n` prefix and cannot be replayed as an SSH login handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; if `~/.ssh/id_ed25519` is passphrase-protected, either run plain `git holograph init` for a dedicated repo key or pass `--ssh ~/.ssh/holograph_ed25519`.
 
-Additional utilities:
-- `git holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline directly in your terminal.
-- `git holograph push [origin] [--set-url git@github.com:user/repo.git]` pushes your branch and `refs/compose-sealed/*` to a Git remote. On GitHub, it prints a browsable drafting-graph URL, a CORS-enabled `raw.githubusercontent.com/.../proof.json` link, and a shareable `sav.phd/verify/#proof=...` link.
-- `git holograph hook install` installs `prepare-commit-msg` and `post-commit` hooks so normal `git commit` automatically seals any watched `.md` file (`git holograph hook uninstall` removes them).
+**Additional commands:**
+- `git holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline in your terminal.
+- `git holograph push [origin] [--set-url git@github.com:user/repo.git]` pushes your branch and `refs/compose-sealed/*`. On GitHub, it prints a browsable drafting-graph URL, a CORS-enabled `raw.githubusercontent.com/.../proof.json` link, and a shareable `sav.phd/verify/#proof=...` link.
+- `git holograph hook install` installs `prepare-commit-msg` and `post-commit` hooks so normal `git commit` auto-seals watched `.md` files (`git holograph hook uninstall` removes them).
 - `git holograph pubkey > .well-known/holograph.json` publishes your domain-bound Ed25519 identity so verifiers display **`Signed by yourdomain.com`**.
-- `git holograph verify essay.proof.md --github <user>` verifies that the signing key matches an Ed25519 key published at `https://github.com/<user>.keys`.
+- `git holograph verify essay.proof.md --github <user>` checks the signing key against `https://github.com/<user>.keys`.
 - `git holograph checkpoint essay.md --drand` records a single save checkpoint bound to the latest League of Entropy `drand` round.
 
-`watch` mode never blocks local saving on network I/O. If you write on a flight or flaky Wi-Fi, local checkpoints continue recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
+`watch` mode never blocks local saving on network I/O. On a flight or flaky Wi-Fi, local checkpoints keep recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
 
 ---
 
@@ -109,16 +115,16 @@ For script-stripping platforms (Substack, Medium, Ghost), link readers to any st
 https://sav.phd/verify/#article=<encoded-article-url>&proof=<encoded-proof-url>
 ```
 
-Verification displays clear status pills (**Exact Bytes** / **Canonical Match** / **Partial Match (X/Y paragraphs)**, **Offline Seal** / **UTC Sandwich**, and **Ed25519 Author Key**) alongside a save-cadence seismograph.
+If an article host blocks browser CORS, the verifier still validates the proof and offers an inline paste box to check paragraphs against it. Verification displays clear status pills (**Exact Bytes** / **Canonical Match** / **Partial Match (X/Y paragraphs)**, **Offline Seal** / **UTC Sandwich**, and **Ed25519 Author Key**) alongside a save-cadence seismograph.
 
 ---
 
-## Specification, Extensions & Playground
+## Specification, Extensions & Live Tools
 
 - **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, domain-bound identity, RSS/Atom embedding, and C2PA 2.4/2.5 custom assertion mapping). Any developer can build a compliant verifier in under 200 lines of code.
-- **[`vscode-extension/`](vscode-extension/README.md):** Zero-dependency VS Code extension that records save checkpoints automatically in the background, shows a monochrome save counter in the status bar, and lets you seal, inspect cadence logs, export `.proof.md`, and push to GitHub without touching the terminal.
+- **[VS Code Extension](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** ([`vscode-extension/`](vscode-extension/README.md)): Zero-dependency VS Code extension that records save checkpoints automatically in the background, shows a monochrome save counter in the status bar, and lets you seal, inspect cadence logs, export `.proof.md`, and push to GitHub without touching the terminal.
 - **[`extension/`](extension/README.md):** Zero-dependency Manifest V3 Chrome/Firefox extension that detects `<link rel="holograph-proof">` passively on any page, lights up a toolbar badge, and verifies the live DOM independently of the host website.
-- **[`sav.phd/seal`](https://sav.phd/seal/)** & **[`playground/index.html`](playground/index.html):** Zero-install browser demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match`, `Partial Match`, and `Single-shot` in real time.
+- **[`sav.phd/seal`](https://sav.phd/seal/)** & **[`sav.phd/verify`](https://sav.phd/verify/):** Zero-install browser tools to draft, seal, and verify proofs client-side with WebCrypto (local mirror in [`playground/index.html`](playground/index.html)).
 - **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.
 
 ---
