@@ -4,6 +4,8 @@
 
 A voluntary colophon and proof-of-composition standard for human-authored prose.
 
+![git-holograph workflow: Draft, Anchor, Seal, Verify](diagram.svg)
+
 **Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks explicitly note that the absence of a watermark does not prove human authorship, and light editing easily strips them. `git-holograph` records the composition process instead.
 
 In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519** (reusing your existing `~/.ssh/id_ed25519` key if desired), and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
