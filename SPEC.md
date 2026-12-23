@@ -61,6 +61,7 @@ All digests are lowercase hex; Ed25519 public keys (32 bytes raw) and signatures
   "spec": "holograph-proof-v1",
   "author": {
     "name": "tom",
+    "domain": "sav.phd",
     "pubkey_id": "sha256:<64-char-hex>",
     "pubkey_ed25519": "<base64-32-byte-raw-key>"
   },
@@ -139,10 +140,40 @@ Checkpoints MAY embed:
 
 Offline gaps (checkpoints without anchors between anchored checkpoints) are valid and MUST be reported transparently rather than failing verification.
 
-### 2.2 Packaging & Web Discovery
+### 2.2 Packaging, Domain Identity & Web Discovery
 - **Embedded Markdown (`.proof.md`):** Append `\n\n---\n<!-- holograph-proof-v1\n<json>\n-->\n` after the document body.
 - **Detached HTML Discovery:** `<link rel="holograph-proof" href="./essay.proof.md">` (or `.json`).
 - **Static Verifier URL (for script-stripping platforms):** `https://<verifier>/#article=<encoded-article-url>&proof=<encoded-proof-url>`.
+- **Domain-Bound Identity (`/.well-known/holograph.json`):** Authors MAY include an optional `author.domain` (e.g. `"sav.phd"`) and publish their Ed25519 public key JSON (`spec`, `name`, `domain`, `pubkey_id`, `pubkey_ed25519`) at `https://<domain>/.well-known/holograph.json`. Verifiers that fetch this endpoint and confirm an exact match on both `pubkey_ed25519` and `pubkey_id` MAY display `Signed by <domain>`.
+- **OpenSSH / GitHub Key Interoperability:** Standard 32-byte Ed25519 keys from `~/.ssh/id_ed25519` map 1-to-1 to `pubkey_ed25519` and can be cross-checked directly against `https://github.com/<user>.keys`.
+
+### 2.3 RSS & Atom Feed Embedding
+Publishers SHOULD expose `.proof.md` artifacts directly inside RSS 2.0 and Atom 1.0 feeds so aggregators and feed readers can verify and badge human-drafted posts automatically.
+
+- **RSS 2.0 (using the Atom namespace `xmlns:atom="http://www.w3.org/2005/Atom"`):**
+  ```xml
+  <item>
+    <title>Essay Title</title>
+    <link>https://example.com/posts/essay/</link>
+    <atom:link rel="holograph-proof" type="text/markdown" href="https://example.com/posts/essay/index.proof.md" />
+  </item>
+  ```
+- **Atom 1.0:**
+  ```xml
+  <entry>
+    <title>Essay Title</title>
+    <link rel="alternate" href="https://example.com/posts/essay/" />
+    <link rel="holograph-proof" type="text/markdown" href="https://example.com/posts/essay/index.proof.md" />
+  </entry>
+  ```
+
+### 2.4 C2PA 2.4 / 2.5 Custom Assertion Mapping
+C2PA 2.4 and 2.5 define embedding rules for Markdown, HTML, plain text, and RSS/Atom feeds. `holograph-proof-v1` is designed as a lightweight, open-source composition-process layer that bridges cleanly into C2PA manifests via a custom assertion:
+
+- **Assertion Label:** `org.holograph.proof.v1`
+- **Payload:** Embed the exact `holograph-proof-v1` JSON object (or CBOR equivalent) as the assertion data block.
+- **Hard Binding Alignment:** Map `content.raw_sha256` to C2PA's `c2pa.hash.data` hard binding when raw bytes are preserved, and rely on `content.canonical_sha256` + `content.merkle_root` as a soft structural binding when platforms transform Markdown to HTML.
+- **Process Provenance:** `process.checkpoints` (`drand` + RFC 3161 UTC sandwich) complements C2PA's `c2pa.actions` (`c2pa.created` / `c2pa.edited`) with independently verifiable elapsed drafting time.
 
 ---
 

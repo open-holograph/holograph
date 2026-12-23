@@ -56,8 +56,18 @@ pub struct TsaVerification {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProofAuthor {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
     pub pubkey_id: String,
     pub pubkey_ed25519: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ComposeConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_key_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -168,12 +178,122 @@ pub fn hash_object_write(repo: &Path, data: &[u8]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out).trim().to_string())
 }
 
+fn read_ssh_string<'a>(data: &'a [u8], pos: &mut usize) -> Result<&'a [u8]> {
+    if *pos + 4 > data.len() {
+        bail!("unexpected EOF reading OpenSSH length");
+    }
+    let len = u32::from_be_bytes([data[*pos], data[*pos + 1], data[*pos + 2], data[*pos + 3]]) as usize;
+    *pos += 4;
+    if *pos + len > data.len() {
+        bail!("unexpected EOF reading OpenSSH field");
+    }
+    let slice = &data[*pos..*pos + len];
+    *pos += len;
+    Ok(slice)
+}
+
+/// Parse an OpenSSH `ssh-ed25519 <b64> [comment]` public key line into raw 32-byte Ed25519 pubkey.
+pub fn parse_openssh_ed25519_pubkey(line: &str) -> Result<[u8; 32]> {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    if parts.len() < 2 || parts[0] != "ssh-ed25519" {
+        bail!("not an ssh-ed25519 public key line");
+    }
+    let blob = B64.decode(parts[1]).context("invalid ssh-ed25519 base64")?;
+    let mut pos = 0;
+    let keytype = read_ssh_string(&blob, &mut pos)?;
+    if keytype != b"ssh-ed25519" {
+        bail!("unexpected OpenSSH pubkey type");
+    }
+    let pk = read_ssh_string(&blob, &mut pos)?;
+    pk.try_into()
+        .map_err(|_| anyhow!("Ed25519 pubkey must be 32 bytes"))
+}
+
+/// Parse an unencrypted OpenSSH `openssh-key-v1` Ed25519 private key PEM file.
+pub fn parse_openssh_ed25519_privkey(pem: &str) -> Result<SigningKey> {
+    let body: String = pem
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("-----"))
+        .collect();
+    let raw = B64.decode(&body).context("invalid OpenSSH private key base64")?;
+    const MAGIC: &[u8] = b"openssh-key-v1\0";
+    if !raw.starts_with(MAGIC) {
+        bail!("not an openssh-key-v1 private key");
+    }
+    let mut pos = MAGIC.len();
+    let cipher = read_ssh_string(&raw, &mut pos)?;
+    let _kdf = read_ssh_string(&raw, &mut pos)?;
+    let _kdf_opts = read_ssh_string(&raw, &mut pos)?;
+    if cipher != b"none" {
+        bail!(
+            "passphrase-protected SSH key (cipher={}) is not supported directly; use an unencrypted Ed25519 SSH key or run `git holograph init` without --ssh",
+            String::from_utf8_lossy(cipher)
+        );
+    }
+    if pos + 4 > raw.len() {
+        bail!("truncated OpenSSH key count");
+    }
+    let nkeys = u32::from_be_bytes([raw[pos], raw[pos + 1], raw[pos + 2], raw[pos + 3]]);
+    pos += 4;
+    if nkeys < 1 {
+        bail!("OpenSSH key contains zero keys");
+    }
+    let _pub_blob = read_ssh_string(&raw, &mut pos)?;
+    let priv_section = read_ssh_string(&raw, &mut pos)?;
+
+    let mut p = 0;
+    if priv_section.len() < 8 {
+        bail!("truncated OpenSSH private section");
+    }
+    let c1 = u32::from_be_bytes([priv_section[0], priv_section[1], priv_section[2], priv_section[3]]);
+    let c2 = u32::from_be_bytes([priv_section[4], priv_section[5], priv_section[6], priv_section[7]]);
+    if c1 != c2 {
+        bail!("OpenSSH checkint mismatch");
+    }
+    p += 8;
+    let keytype = read_ssh_string(priv_section, &mut p)?;
+    if keytype != b"ssh-ed25519" {
+        bail!(
+            "SSH key type '{}' is not ssh-ed25519",
+            String::from_utf8_lossy(keytype)
+        );
+    }
+    let pub_bytes = read_ssh_string(priv_section, &mut p)?;
+    let priv_bytes = read_ssh_string(priv_section, &mut p)?;
+    if pub_bytes.len() != 32 || priv_bytes.len() != 64 {
+        bail!("invalid Ed25519 key lengths inside OpenSSH key");
+    }
+    let seed: [u8; 32] = priv_bytes[..32].try_into().unwrap();
+    let sk = SigningKey::from_bytes(&seed);
+    if sk.verifying_key().to_bytes() != pub_bytes {
+        bail!("OpenSSH Ed25519 seed/pubkey mismatch");
+    }
+    Ok(sk)
+}
+
+pub fn load_compose_config(repo: &Path) -> ComposeConfig {
+    git_dir(repo)
+        .ok()
+        .and_then(|d| fs::read_to_string(d.join("compose/config.json")).ok())
+        .and_then(|s| serde_json::from_str::<ComposeConfig>(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_compose_config(repo: &Path, cfg: &ComposeConfig) -> Result<()> {
+    let cdir = git_dir(repo)?.join("compose");
+    fs::create_dir_all(&cdir)?;
+    fs::write(cdir.join("config.json"), serde_json::to_string_pretty(cfg)?)?;
+    Ok(())
+}
+
 pub fn ensure_keys(repo: &Path) -> Result<(PathBuf, PathBuf)> {
     let cdir = git_dir(repo)?.join("compose");
     fs::create_dir_all(&cdir)?;
     let sk_path = cdir.join("author.ed25519.sk");
     let pk_path = cdir.join("author.ed25519.pk");
-    if !sk_path.exists() {
+    let cfg = load_compose_config(repo);
+    if cfg.ssh_key_path.is_none() && !sk_path.exists() {
         let sk = SigningKey::generate(&mut OsRng);
         let pk = sk.verifying_key();
         fs::write(&sk_path, sk.to_bytes())?;
@@ -183,6 +303,12 @@ pub fn ensure_keys(repo: &Path) -> Result<(PathBuf, PathBuf)> {
 }
 
 pub fn load_signing_key(repo: &Path) -> Result<SigningKey> {
+    let cfg = load_compose_config(repo);
+    if let Some(ssh_path) = cfg.ssh_key_path {
+        let pem = fs::read_to_string(&ssh_path)
+            .with_context(|| format!("failed to read SSH key at {ssh_path}"))?;
+        return parse_openssh_ed25519_privkey(&pem);
+    }
     let (sk_path, _) = ensure_keys(repo)?;
     let raw = fs::read(sk_path)?;
     let arr: [u8; 32] = raw
@@ -193,6 +319,10 @@ pub fn load_signing_key(repo: &Path) -> Result<SigningKey> {
 
 pub fn load_verifying_key(repo: &Path) -> Result<VerifyingKey> {
     let (_, pk_path) = ensure_keys(repo)?;
+    if !pk_path.exists() {
+        let sk = load_signing_key(repo)?;
+        return Ok(sk.verifying_key());
+    }
     let raw = fs::read(pk_path)?;
     let arr: [u8; 32] = raw
         .try_into()
@@ -215,12 +345,60 @@ pub fn pubkey_id_from_b64(pk_b64: &str) -> Result<String> {
 pub fn export_identity_json(repo: &Path, author: &str) -> Result<Value> {
     let vk = load_verifying_key(repo)?;
     let pk_bytes = vk.to_bytes();
-    Ok(serde_json::json!({
+    let cfg = load_compose_config(repo);
+    let mut obj = serde_json::json!({
         "spec": SPEC_VERSION,
         "name": author,
         "pubkey_id": pubkey_id_from_bytes(&pk_bytes),
         "pubkey_ed25519": B64.encode(pk_bytes),
-    }))
+    });
+    if let Some(d) = cfg.domain {
+        obj["domain"] = Value::String(d);
+    }
+    Ok(obj)
+}
+
+pub fn verify_domain_well_known(domain: &str, pubkey_ed25519: &str, pubkey_id: &str) -> Result<bool> {
+    let clean = domain
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    let url = format!("https://{clean}/.well-known/holograph.json");
+    let out = Command::new("curl")
+        .args(["-sfL", "--max-time", "8", &url])
+        .output()
+        .context("failed to run curl for .well-known/holograph.json")?;
+    if !out.status.success() || out.stdout.is_empty() {
+        bail!("could not fetch {url}");
+    }
+    let v: Value = serde_json::from_slice(&out.stdout)?;
+    Ok(v["pubkey_ed25519"].as_str() == Some(pubkey_ed25519)
+        && v["pubkey_id"].as_str() == Some(pubkey_id))
+}
+
+pub fn verify_github_ssh_key(username: &str, pubkey_ed25519: &str) -> Result<bool> {
+    let raw = B64.decode(pubkey_ed25519)?;
+    let target: [u8; 32] = raw
+        .try_into()
+        .map_err(|_| anyhow!("Ed25519 pubkey must be 32 bytes"))?;
+    let url = format!("https://github.com/{}.keys", username.trim());
+    let out = Command::new("curl")
+        .args(["-sfL", "--max-time", "8", &url])
+        .output()
+        .context("failed to run curl for GitHub keys")?;
+    if !out.status.success() || out.stdout.is_empty() {
+        bail!("could not fetch {url}");
+    }
+    let body = String::from_utf8_lossy(&out.stdout);
+    for line in body.lines() {
+        if let Ok(pk) = parse_openssh_ed25519_pubkey(line) {
+            if pk == target {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 pub fn default_author(repo: &Path) -> String {
@@ -259,15 +437,55 @@ pub fn default_email(repo: &Path) -> String {
     format!("{}@local", default_author(repo))
 }
 
-pub fn init_repo(repo: &Path, author_name: &str, author_email: &str) -> Result<Value> {
+pub fn init_repo_with_options(
+    repo: &Path,
+    author_name: &str,
+    author_email: &str,
+    ssh_key_path: Option<&Path>,
+    domain: Option<&str>,
+) -> Result<Value> {
     fs::create_dir_all(repo)?;
     if !repo.join(".git").exists() {
         run_git(&["init"], repo, None)?;
         run_git(&["config", "user.name", author_name], repo, None)?;
         run_git(&["config", "user.email", author_email], repo, None)?;
     }
-    ensure_keys(repo)?;
+
+    let mut cfg = load_compose_config(repo);
+    if let Some(d) = domain {
+        let clean = d
+            .trim()
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_string();
+        if !clean.is_empty() {
+            cfg.domain = Some(clean);
+        }
+    }
+
+    if let Some(ssh_path) = ssh_key_path {
+        let abs = fs::canonicalize(ssh_path)
+            .with_context(|| format!("SSH key not found at {}", ssh_path.display()))?;
+        let pem = fs::read_to_string(&abs)?;
+        let sk = parse_openssh_ed25519_privkey(&pem)?;
+        let pk_bytes = sk.verifying_key().to_bytes();
+        let cdir = git_dir(repo)?.join("compose");
+        fs::create_dir_all(&cdir)?;
+        // Store only the public key and SSH key path (never duplicate the private SSH key)
+        fs::write(cdir.join("author.ed25519.pk"), pk_bytes)?;
+        cfg.ssh_key_path = Some(abs.display().to_string());
+        save_compose_config(repo, &cfg)?;
+    } else {
+        save_compose_config(repo, &cfg)?;
+        ensure_keys(repo)?;
+    }
+
     export_identity_json(repo, author_name)
+}
+
+pub fn init_repo(repo: &Path, author_name: &str, author_email: &str) -> Result<Value> {
+    init_repo_with_options(repo, author_name, author_email, None, None)
 }
 
 pub fn now_ms() -> i64 {
@@ -700,10 +918,12 @@ pub fn seal_file(
     let sig_b64 = B64.encode(sig.to_bytes());
     let pk_bytes = vk.to_bytes();
 
+    let cfg = load_compose_config(repo);
     let proof = HolographProof {
         spec: SPEC_VERSION.to_string(),
         author: ProofAuthor {
             name: author.to_string(),
+            domain: cfg.domain,
             pubkey_id: pubkey_id_from_bytes(&pk_bytes),
             pubkey_ed25519: B64.encode(pk_bytes),
         },
@@ -1092,6 +1312,49 @@ mod tests {
         assert_eq!(v["time_summary"]["has_offline_gap"], Value::Bool(true));
         assert_eq!(v["time_summary"]["anchored_checkpoints"], 2);
         assert_eq!(v["time_summary"]["total_checkpoints"], 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_openssh_ed25519_key_reuse_and_domain() {
+        let dir = std::env::temp_dir().join(format!("holograph-ssh-{}", now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let key_path = dir.join("test_id_ed25519");
+        let status = Command::new("ssh-keygen")
+            .args(["-t", "ed25519", "-N", "", "-f"])
+            .arg(&key_path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("ssh-keygen available");
+        assert!(status.success());
+
+        let pub_line = fs::read_to_string(dir.join("test_id_ed25519.pub")).unwrap();
+        let pk_from_pub = parse_openssh_ed25519_pubkey(&pub_line).unwrap();
+
+        let repo = dir.join("repo");
+        let id = init_repo_with_options(
+            &repo,
+            "tom",
+            "tom@sav.phd",
+            Some(&key_path),
+            Some("sav.phd"),
+        )
+        .unwrap();
+        assert_eq!(id["domain"], "sav.phd");
+        assert_eq!(id["pubkey_ed25519"], B64.encode(pk_from_pub));
+        assert!(!repo.join(".git/compose/author.ed25519.sk").exists());
+
+        run_git(&["config", "commit.gpgsign", "false"], &repo, None).unwrap();
+        fs::write(repo.join("post.md"), "Signed with SSH Ed25519.\n").unwrap();
+        let proof = seal_file(&repo, "post.md", "SSH seal", "tom", None).unwrap();
+        assert_eq!(proof.author.domain.as_deref(), Some("sav.phd"));
+        assert_eq!(proof.author.pubkey_ed25519, B64.encode(pk_from_pub));
+
+        let v = verify_commit(&repo, "HEAD").unwrap();
+        assert_eq!(v["verified"], Value::Bool(true));
         let _ = fs::remove_dir_all(&dir);
     }
 }

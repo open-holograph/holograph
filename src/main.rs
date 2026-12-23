@@ -23,6 +23,12 @@ enum Commands {
     Init {
         #[arg(long)]
         author: Option<String>,
+        /// Reuse an existing OpenSSH Ed25519 private key (defaults to ~/.ssh/id_ed25519)
+        #[arg(long, num_args = 0..=1, default_missing_value = "~/.ssh/id_ed25519")]
+        ssh: Option<String>,
+        /// Bind author identity to a domain serving /.well-known/holograph.json
+        #[arg(long)]
+        domain: Option<String>,
     },
     /// Watch a Markdown file on disk from Vim, VS Code, Obsidian, or any editor
     Watch {
@@ -57,6 +63,12 @@ enum Commands {
         /// Optional author identity .json bundle to verify exact Ed25519 key match
         #[arg(long)]
         key: Option<PathBuf>,
+        /// Verify author.domain against https://<domain>/.well-known/holograph.json (opt-in online)
+        #[arg(long, default_value_t = false)]
+        check_domain: bool,
+        /// Verify Ed25519 signing key against https://github.com/<user>.keys (opt-in online)
+        #[arg(long)]
+        github: Option<String>,
     },
     /// Export a self-contained .proof.md file
     Export {
@@ -83,10 +95,24 @@ async fn main() -> Result<()> {
     let cwd = env::current_dir()?;
 
     match cli.command {
-        Commands::Init { author } => {
+        Commands::Init { author, ssh, domain } => {
             let name = author.unwrap_or_else(|| core::default_author(&cwd));
             let email = core::default_email(&cwd);
-            let v = core::init_repo(&cwd, &name, &email)?;
+            let ssh_path = ssh.map(|p| {
+                if let Some(rest) = p.strip_prefix("~/") {
+                    let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
+                    PathBuf::from(home).join(rest)
+                } else {
+                    PathBuf::from(p)
+                }
+            });
+            let v = core::init_repo_with_options(
+                &cwd,
+                &name,
+                &email,
+                ssh_path.as_deref(),
+                domain.as_deref(),
+            )?;
             println!("{}", serde_json::to_string_pretty(&v)?);
         }
         Commands::Watch {
@@ -245,7 +271,12 @@ async fn main() -> Result<()> {
             let proof = core::seal_file(&cwd, &file, &message, &name, tsa)?;
             println!("{}", serde_json::to_string_pretty(&proof)?);
         }
-        Commands::Verify { target, key } => {
+        Commands::Verify {
+            target,
+            key,
+            check_domain,
+            github,
+        } => {
             let target_path = PathBuf::from(&target);
             let mut res = if target_path.is_file() {
                 let content = std::fs::read_to_string(&target_path)?;
@@ -256,16 +287,36 @@ async fn main() -> Result<()> {
             if res["has_proof"] != serde_json::Value::Bool(true) {
                 anyhow::bail!("no holograph-proof-v1 block found in {}", target);
             }
+            let pk_b64 = res["proof"]["author"]["pubkey_ed25519"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            let comp_id = res["computed_pubkey_id"].as_str().unwrap_or("").to_string();
+
             let mut identity_ok = true;
             if let Some(key_path) = key {
                 let key_json: serde_json::Value =
                     serde_json::from_str(&std::fs::read_to_string(&key_path)?)?;
-                let pk_match = key_json["pubkey_ed25519"].as_str()
-                    == res["proof"]["author"]["pubkey_ed25519"].as_str();
-                let id_match = key_json["pubkey_id"].as_str()
-                    == res["computed_pubkey_id"].as_str();
-                identity_ok = pk_match && id_match;
-                res["identity_ok"] = serde_json::Value::Bool(identity_ok);
+                let pk_match = key_json["pubkey_ed25519"].as_str() == Some(pk_b64.as_str());
+                let id_match = key_json["pubkey_id"].as_str() == Some(comp_id.as_str());
+                identity_ok &= pk_match && id_match;
+                res["identity_ok"] = serde_json::Value::Bool(pk_match && id_match);
+            }
+            if check_domain {
+                if let Some(dom) = res["proof"]["author"]["domain"].as_str().map(str::to_string) {
+                    let dom_ok = core::verify_domain_well_known(&dom, &pk_b64, &comp_id)?;
+                    identity_ok &= dom_ok;
+                    res["domain_verified"] = serde_json::Value::Bool(dom_ok);
+                    res["verified_domain"] = serde_json::Value::String(dom);
+                } else {
+                    anyhow::bail!("--check-domain requested, but proof has no author.domain");
+                }
+            }
+            if let Some(gh_user) = github {
+                let gh_ok = core::verify_github_ssh_key(&gh_user, &pk_b64)?;
+                identity_ok &= gh_ok;
+                res["github_verified"] = serde_json::Value::Bool(gh_ok);
+                res["github_user"] = serde_json::Value::String(gh_user);
             }
             let overall = res["verified"] == serde_json::Value::Bool(true) && identity_ok;
             println!("{}", serde_json::to_string_pretty(&res)?);

@@ -4,7 +4,9 @@
 
 A voluntary colophon and proof-of-composition standard for human-authored prose.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519**, and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
+**Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks explicitly note that the absence of a watermark does not prove human authorship, and light editing easily strips them. `git-holograph` records the composition process instead.
+
+In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519** (reusing your existing `~/.ssh/id_ed25519` key if desired), and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
 
 Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-proof-v1` binds both raw bytes and a canonical **RFC 6962 paragraph Merkle tree** (`Holograph-Norm-v1`). Typographic reformatting verifies as **Canonical Match**, and a post-publish typo fix degrades cleanly to **Partial Match (X/Y paragraphs)** while highlighting the exact modified paragraph.
 
@@ -29,15 +31,16 @@ cargo install --path .
 ## 5-Command Workflow
 
 ```bash
-git holograph init                                       # generate local Ed25519 author key
+git holograph init --ssh --domain yourdomain.com         # reuse ~/.ssh/id_ed25519 (zero new keys!) or omit --ssh
 git holograph watch essay.md --anchor-secs 300           # write in Vim, VS Code, Obsidian (non-blocking UTC anchors)
 git holograph seal essay.md -m "First draft"             # 100% offline seal (add --timestamp for RFC 3161 TSA)
-git holograph verify essay.proof.md --key author.json    # verify a Git commit (HEAD) or standalone .proof.md
+git holograph verify essay.proof.md --check-domain       # verify commit (HEAD) or .proof.md (+ optional --github <user>)
 git holograph export HEAD > essay.proof.md               # export portable .proof.md
 ```
 
 Additional utilities:
-- `git holograph pubkey > author.json` exports your Ed25519 identity bundle (`pubkey_id` + `pubkey_ed25519`).
+- `git holograph pubkey > .well-known/holograph.json` publishes your domain-bound Ed25519 identity so verifiers display **`Signed by yourdomain.com`**.
+- `git holograph verify essay.proof.md --github <user>` verifies that the signing key matches an Ed25519 key published at `https://github.com/<user>.keys`.
 - `git holograph checkpoint essay.md --drand` records a single save checkpoint bound to the latest League of Entropy `drand` round.
 
 `watch` mode never blocks local saving on network I/O. If you write on a flight or flaky Wi-Fi, local checkpoints continue recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
@@ -68,9 +71,10 @@ Verification displays clear status pills (**Exact Bytes** / **Canonical Match** 
 
 ---
 
-## Specification & Interactive Playground
+## Specification, Browser Extension & Playground
 
-- **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, and optional UTC anchoring). Any developer can build a compliant verifier in under 200 lines of code.
+- **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, domain-bound identity, RSS/Atom embedding, and C2PA 2.4/2.5 custom assertion mapping). Any developer can build a compliant verifier in under 200 lines of code.
+- **[`extension/`](extension/README.md):** Zero-dependency Manifest V3 Chrome/Firefox extension that detects `<link rel="holograph-proof">` passively on any page, lights up a toolbar badge, and verifies the live DOM independently of the host website.
 - **[`playground/index.html`](playground/index.html):** Zero-install static demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match` and `Partial Match` in real time.
 - **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.
 

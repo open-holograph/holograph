@@ -297,6 +297,7 @@ mod tests {
             spec: SPEC_VERSION.to_string(),
             author: ProofAuthor {
                 name: "vector-author".to_string(),
+                domain: None,
                 pubkey_id: pubkey_id_from_bytes(&pk_bytes),
                 pubkey_ed25519: B64.encode(pk_bytes),
             },

@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "git-holograph verifier",
+  "version": "1.1.0",
+  "description": "Independent zero-trust browser verifier for holograph-proof-v1 human-authored prose.",
+  "permissions": ["activeTab"],
+  "action": {
+    "default_title": "git-holograph verifier",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["holograph-core.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "verifier@holograph.dev",
+      "strict_min_version": "128.0"
+    }
+  }
+}
