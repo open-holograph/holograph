@@ -1,6 +1,6 @@
 [package]
 name = "git-holograph"
-version = "1.0.0-alpha.1"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 description = "Lean voluntary proof-of-composition colophon for human-authored prose (Ed25519 + Git + drand/RFC 3161)"

@@ -2,15 +2,15 @@
 
 > *"That which withers in the age of mechanical reproduction is the aura of the work of art."* - Walter Benjamin
 
-Local software and hardware verification of written text via git.
+A voluntary colophon and proof-of-composition standard for human-authored prose.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` logs composition events (keystrokes, pauses, deletions, dwell times) natively inside `.git/objects/` (`refs/compose/*`), signs them into normal Git commits with **hybrid post-quantum signatures (`ECDSA-P256 + ML-DSA-65`, NIST FIPS 204)**, and exports a self-contained `.proof.md` file verifiable offline.
+In law and literature, a **holograph** is a document written entirely in the hand of its author. `git-holograph` watches your Markdown files while you write in Vim, Neovim, VS Code, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519**, and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
 
-Rather than relying on post-hoc AI detectors, it records the composition process itself. This produces a verifiable artifact that is costly to fake in software, and prepares the ground for **DIY hardware signing** via an inline USB dongle (Waveshare RP2350-USB-A) that signs physical keypresses in silicon before they reach the OS.
+Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-proof-v1` binds both raw bytes and a canonical **RFC 6962 paragraph Merkle tree** (`Holograph-Norm-v1`). Typographic reformatting verifies as **Canonical Match**, and a post-publish typo fix degrades cleanly to **Partial Match (X/Y paragraphs)** while highlighting the exact modified paragraph.
 
 ---
 
-## Local Installation
+## Install
 
 ### One-Line Install (macOS & Linux)
 ```bash
@@ -18,90 +18,76 @@ curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh
 ```
 
 ### From Source (Rust)
-Requires **Git** and **Rust (`cargo`)**:
-
 ```bash
 git clone https://github.com/trsav/git-holograph
 cd git-holograph
 cargo install --path .
 ```
 
-### Two Ways to Write
-- **Built-in editor** (`git holograph serve`): Opens `http://127.0.0.1:8000` with full keystroke, dwell-time, and nonlinear revision (`cursor_jumps`) capture, verified **Passkey / Touch ID Secure Enclave signing** (`□ Passkey`), optional live **UTC sandwich** (continuous `drand` pulses + RFC 3161 TSA), and a **Verify** tab.
-- **Any editor** (`git holograph watch essay.md --anchor-secs 300`): Keep using Vim, Neovim, VS Code, Obsidian, or any other editor. Every save is diffed into `.git/objects/`. When `--anchor-secs` is set, periodic chunks embed a live League of Entropy `drand` pulse alongside an RFC 3161 UTC timestamp, proving writing happened in real time between unpredictable public rounds.
+---
 
-### CLI Usage
+## 5-Command Workflow
+
 ```bash
-git holograph init                                       # defaults to git config user.name
-git holograph watch essay.md --anchor-secs 300           # edit in Vim, VS Code, Obsidian + live drand & UTC anchors
-git holograph seal essay.md -m "First draft"             # 100% offline
-git holograph seal essay.md --timestamp                  # opt-in RFC 3161 UTC timestamp (FreeTSA)
-git holograph seal essay.md --platform-attest attest.json # optional OS Secure Enclave attestation (App Attest / Play Integrity)
-git holograph verify HEAD                                # verify a sealed Git commit
-git holograph verify essay.proof.md --key author.json    # verify any standalone .proof.md file offline
-git holograph export HEAD > essay.proof.md               # privacy-first (no deleted drafts)
-git holograph export HEAD --include-replay > essay.proof.md
-git holograph pubkey > git-holograph.json
-git holograph checkpoint essay.md --drand                # record a single external edit bound to the latest drand round
+git holograph init                                       # generate local Ed25519 author key
+git holograph watch essay.md --anchor-secs 300           # write in Vim, VS Code, Obsidian (non-blocking UTC anchors)
+git holograph seal essay.md -m "First draft"             # 100% offline seal (add --timestamp for RFC 3161 TSA)
+git holograph verify essay.proof.md --key author.json    # verify a Git commit (HEAD) or standalone .proof.md
+git holograph export HEAD > essay.proof.md               # export portable .proof.md
 ```
+
+Additional utilities:
+- `git holograph pubkey > author.json` exports your Ed25519 identity bundle (`pubkey_id` + `pubkey_ed25519`).
+- `git holograph checkpoint essay.md --drand` records a single save checkpoint bound to the latest League of Entropy `drand` round.
+
+`watch` mode never blocks local saving on network I/O. If you write on a flight or flaky Wi-Fi, local checkpoints continue recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
 
 ---
 
-## Drop-In Web Widget
+## Zero-Dependency Web Widget
 
-Include `widget/git-holograph-widget.js` on any webpage to render a client-side verified colophon and cadence seismograph (plus an interactive keystroke replay scrubber when exported with `--include-replay` / **Include replay**):
+Drop [`widget/git-holograph-widget.js`](widget/git-holograph-widget.js) onto any webpage to verify proofs natively using WebCrypto (`SHA-256` + `Ed25519`):
 
 ```html
+<!-- 1. Explicit host -->
 <div data-git-holograph="./essay.proof.md"></div>
+<script src="./widget/git-holograph-widget.js"></script>
+
+<!-- 2. Or auto-discovery via <link> (verifies <article> DOM) -->
+<link rel="holograph-proof" href="./essay.proof.md">
 <script src="./widget/git-holograph-widget.js"></script>
 ```
 
+For script-stripping platforms (Substack, Medium, Ghost), link readers to any static verifier page using the URL hash pattern:
+
+```text
+https://sav.phd/verify/#article=<encoded-article-url>&proof=<encoded-proof-url>
+```
+
+Verification displays clear status pills (**Exact Bytes** / **Canonical Match** / **Partial Match (X/Y paragraphs)**, **Offline Seal** / **UTC Sandwich**, and **Ed25519 Author Key**) alongside a save-cadence seismograph.
+
 ---
 
-## Optional: Run with Docker
+## Specification & Interactive Playground
 
-```bash
-docker build -t git-holograph .
-docker run -p 8000:8000 -v $(pwd)/my-writings:/data/repo git-holograph
-```
+- **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, and optional UTC anchoring). Any developer can build a compliant verifier in under 200 lines of code.
+- **[`playground/index.html`](playground/index.html):** Zero-install static demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match` and `Partial Match` in real time.
+- **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.
 
 ---
 
 ## Threat Model & Limits
 
-`git-holograph` is a **voluntary colophon and high-craft social signal**, not adversarial-grade anti-cheat proof. Every layer has clear, honest boundaries:
+`git-holograph` is a **voluntary colophon and high-craft social signal**, not adversarial anti-cheat.
 
 | Layer / Limit | What It Protects Against | What It Cannot Stop |
 | :--- | :--- | :--- |
-| **Software mode + Continuous `drand` & RFC 3161** | Casual copy-paste, post-seal tampering, pre-computed drafts, and backdated timestamps. Periodic `drand` pulses are verified for monotonic round progression across the Git object chain and paired with RFC 3161 UTC anchors. | OS/browser automation (`Playwright`, `xdotool`) running live in real time, or local clock manipulation when offline. |
-| **Passkey / Secure Enclave (WebAuthn) & OS Platform Attestation** | Uses factory-locked silicon (Touch ID, Face ID, Windows Hello, YubiKey). `git holograph verify` cryptographically checks `clientDataJSON` challenge binding, `authenticatorData` `UP`/`UV` biometric flags, hardware `sign_count`, and the P-256 SPKI assertion signature. Also supports a `platform_attest` schema (`--platform-attest`) for native Apple App Attest / Android Play Integrity clients. | WebAuthn attests start and seal checkpoints rather than every OS keystroke. Full root-CA chain validation for native Apple App Attest / Play Integrity requires an iOS/Android client and platform root verifier. |
-| **DIY Hardware (RP2350-USB-A)** | PC-side software spoofing and key extraction once locked in OTP. | A dishonest owner flashing custom firmware (requires factory-locked Secure Boot + CA attestation) or plugging a second microcontroller into the USB-A port to emulate a keyboard (requires embedding inside the switch matrix). |
-| **Privacy** | Full keystroke replay (`events_gz`) is **off by default** so deleted drafts never leak. | Keystroke cadence (`seismograph`) can still act as a coarse behavioral fingerprint. |
-| **The Analog Hole** | Raises the cost of forgery from 0.5 seconds to real typing time. | A human manually re-typing AI output from another screen. |
+| **Software + UTC Sandwich (`drand` + RFC 3161)** | Casual copy-paste, post-seal tampering, pre-computed bulk drafts, and backdated timestamps. Periodic `drand` rounds and RFC 3161 timestamps prove writing spanned real wall-clock time between unpredictable public rounds. | Automated scripts generating and saving text live in real time, or local clock manipulation during 100% offline sessions. |
+| **Privacy** | Never logs or exports deleted draft text or per-keystroke biometric dwell times. Checkpoints store only scalar change counts (`delta_added`, `delta_removed`) and hashes. | Save-interval cadence is visible in the published seismograph. |
+| **The Analog Hole** | Raises the cost of casual forgery to real drafting time across anchored intervals. | A human manually re-typing or transcribing AI-generated text across a real session. |
 
-### Platform Attestation Schema (`--platform-attest`)
-Native mobile or desktop clients using Apple App Attest or Android Play Integrity can attach OS-attested kernel-input proofs to any seal via `git holograph seal --platform-attest attest.json`:
-```json
-{
-  "platform": "apple-app-attest",
-  "app_id": "TEAMID.phd.sav.holograph",
-  "nonce_sha256": "<text_sha256 or chain_root>",
-  "attestation_b64": "<base64 CBOR/DER attestation object>",
-  "leaf_pubkey_spki": "<optional base64 DER SPKI P-256 key>",
-  "authenticator_data": "<optional base64 authenticatorData>",
-  "assertion_signature": "<optional base64 DER ECDSA-P256 signature>"
-}
-```
+---
 
-### Hardware Setup (~£10, Zero Soldering)
-1. **Buy**: **Waveshare RP2350-USB-A** (mini RP2350A board with onboard USB-C Device, USB-A PIO-USB Host, hardware SHA-256, and OTP key storage) + a USB-C data cable. *(Add a USB-C Female → USB-A Male adapter if your keyboard is USB-C.)*
-2. **Build & Flash**:
-   ```bash
-   rustup target add thumbv8m.main-none-eabihf
-   cargo install picotool
-   cd firmware && cargo build --release --target thumbv8m.main-none-eabihf
-   picotool uf2 convert target/thumbv8m.main-none-eabihf/release/holograph-notary holograph-notary.uf2
-   # Hold BOOT while plugging USB-C into your PC, then copy the .uf2 onto the RP2350 drive:
-   cp holograph-notary.uf2 /media/$USER/RP2350/
-   ```
-3. **Use**: Plug your keyboard into the dongle's USB-A port and the dongle's USB-C port into your PC. In `git holograph serve`, click **HW** in the toolbar to pair via WebHID - seals will automatically attest with your dongle's silicon key. See [`firmware/README.md`](firmware/README.md) for the 64-byte Raw HID protocol spec.
+## Experimental Hardware Offshoot
+
+An early embedded Rust prototype for inline USB keyboard signing on a Waveshare RP2350-USB-A board is archived in [`archive/git-holograph-hw/`](archive/git-holograph-hw/) so it can be developed independently without complicating the pure-software v1 core.

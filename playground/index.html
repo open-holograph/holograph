@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>git-holograph playground</title>
+  <style>
+    :root {
+      --bg: #f5f5f5;
+      --surface: #ffffff;
+      --border: #d4d4d4;
+      --rule: #d4d4d4;
+      --ink: #111111;
+      --ink-2: #666666;
+      --btn-bg: #111111;
+      --btn-ink: #ffffff;
+    }
+    :root[data-theme="dark"] {
+      --bg: #111111;
+      --surface: #191919;
+      --border: #333333;
+      --rule: #333333;
+      --ink: #eeeeee;
+      --ink-2: #888888;
+      --btn-bg: #eeeeee;
+      --btn-ink: #111111;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #111111;
+        --surface: #191919;
+        --border: #333333;
+        --rule: #333333;
+        --ink: #eeeeee;
+        --ink-2: #888888;
+        --btn-bg: #eeeeee;
+        --btn-ink: #111111;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border-radius: 0; }
+    body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    .shell { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px 16px; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 10px; gap: 12px; }
+    .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .sub { font-size: 12px; color: var(--ink-2); }
+    .controls { display: flex; gap: 8px; align-items: center; }
+    button, a.btn {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+      padding: 4px 10px; font-size: 12px; cursor: pointer; text-decoration: none;
+    }
+    button:hover, a.btn:hover { background: var(--bg); border-color: var(--ink); }
+    button.primary { background: var(--btn-bg); color: var(--btn-ink); border-color: var(--btn-bg); font-weight: 500; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .pane { border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; }
+    .pane-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg); font-size: 12px; }
+    .pane-head strong { font-weight: 600; }
+    textarea {
+      width: 100%; min-height: 240px; border: none; background: var(--surface); color: var(--ink);
+      padding: 14px; font-size: 14px; line-height: 1.6; resize: vertical; outline: none;
+    }
+    .pub-article {
+      min-height: 240px; padding: 14px; font-size: 14px; line-height: 1.6; outline: none;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .pub-article h1, .pub-article h2 { font-size: 17px; font-weight: 600; }
+    .pub-article blockquote { border-left: 2px solid var(--ink-2); padding-left: 10px; color: var(--ink-2); }
+    .section { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .label { font-size: 11px; color: var(--ink-2); display: flex; justify-content: space-between; }
+    canvas { width: 100%; height: 42px; background: var(--bg); border: 1px solid var(--border); display: block; }
+    .leaves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow-y: auto; }
+    .leaf-row { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+    .leaf-hash { color: var(--ink); flex-shrink: 0; }
+    .leaf-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hint { font-size: 11px; color: var(--ink-2); padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <div class="brand">git-holograph playground</div>
+        <div class="sub">Zero-install static demo of Holograph-Norm-v1, RFC 6962 paragraph Merkle trees, and native WebCrypto Ed25519.</div>
+      </div>
+      <div class="controls">
+        <a class="btn" href="../SPEC.md">SPEC.md</a>
+        <button id="themeBtn">System</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: DRAFTING + SEALING -->
+      <div class="pane">
+        <div class="pane-head">
+          <strong>1. Draft (Markdown)</strong>
+          <div class="controls">
+            <button id="sealBtn" class="primary">Seal (Ed25519)</button>
+            <a id="exportBtn" class="btn" style="display:none" download="playground.proof.md">Export .proof.md</a>
+          </div>
+        </div>
+        <textarea id="draft" spellcheck="false"># On Writing by Hand
+
+Good software should disappear behind the work. When you publish an essay to Substack, Ghost, or Medium, the platform silently replaces straight quotes with "smart quotes" and converts dashes -- breaking any naive SHA-256 hash.
+
+Holograph-Norm-v1 canonicalizes visible blocks into a shared RFC 6962 Merkle tree. Typographic reformatting still verifies as Canonical Match.
+
+Edit a single word in the Published HTML pane on the right to see Partial Match pinpoint the exact modified paragraph.</textarea>
+
+        <div class="section">
+          <div class="label">
+            <span>Save-cadence seismograph (no deleted draft text logged)</span>
+            <span id="cpCount">1 checkpoint</span>
+          </div>
+          <canvas id="seismo" width="520" height="42"></canvas>
+        </div>
+
+        <div class="section">
+          <div class="label">
+            <span>Live Holograph-Merkle-v1 leaves</span>
+            <span id="merkleRoot">merkle: ...</span>
+          </div>
+          <div id="leafList" class="leaves"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: PUBLISHED HTML VERIFIER -->
+      <div class="pane">
+        <div class="pane-head">
+          <strong>2. Published HTML Verifier (editable)</strong>
+          <div class="controls">
+            <button id="smartQuotesBtn" disabled>Re-apply smart quotes</button>
+          </div>
+        </div>
+        <article id="pubArticle" class="pub-article" contenteditable="true" spellcheck="false">
+          <p style="color:var(--ink-2)">Click <strong>Seal (Ed25519)</strong> on the left to sign this draft with an ephemeral browser Ed25519 key and populate the published HTML verifier.</p>
+        </article>
+        <div class="section">
+          <div id="widgetHost"></div>
+        </div>
+        <div class="hint">
+          Try editing a word inside the Published HTML pane above. Smart quotes and dashes verify as <strong>Canonical Match</strong>; changing a word degrades cleanly to <strong>Partial Match (X/Y paragraphs)</strong> and highlights the exact modified paragraph.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../widget/git-holograph-widget.js"></script>
+  <script>
+    const Core = window.HolographCore;
+    const draftEl = document.getElementById("draft");
+    const pubArticleEl = document.getElementById("pubArticle");
+    const sealBtn = document.getElementById("sealBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const smartQuotesBtn = document.getElementById("smartQuotesBtn");
+    const leafListEl = document.getElementById("leafList");
+    const merkleRootEl = document.getElementById("merkleRoot");
+    const cpCountEl = document.getElementById("cpCount");
+    const seismoCanvas = document.getElementById("seismo");
+    const widgetHost = document.getElementById("widgetHost");
+
+    let checkpoints = [];
+    let lastLen = draftEl.value.length;
+    let pauseTimer = null;
+    let currentProof = null;
+    let currentKeyPair = null;
+
+    function markdownToBlocks(md) {
+      // Lightweight block splitter matching Holograph-Norm-v1 for playground live preview
+      const chunks = md.replace(/\r\n/g, "\n").split(/\n\s*\n/);
+      const out = [];
+      for (const raw of chunks) {
+        const stripped = raw.replace(/^\s{0,3}#{1,6}\s+/, "").replace(/^\s*>\s?/gm, "").replace(/^\s*[-*+]\s+/gm, "");
+        const norm = Core.normalizeBlock(stripped);
+        if (norm) out.push({ raw: raw.trim(), norm });
+      }
+      return out;
+    }
+
+    function markdownToSmartHtml(md) {
+      const chunks = md.replace(/\r\n/g, "\n").split(/\n\s*\n/);
+      return chunks.map((chunk) => {
+        let t = chunk.trim();
+        if (!t) return "";
+        // Apply typical CMS typography: smart quotes + em-dash
+        let fmt = t
+          .replace(/ -- /g, " \u2014 ")
+          .replace(/"([^"]+)"/g, "\u201c$1\u201d")
+          .replace(/'/g, "\u2019");
+        if (fmt.startsWith("# ")) return `<h1>${fmt.slice(2)}</h1>`;
+        if (fmt.startsWith("## ")) return `<h2>${fmt.slice(3)}</h2>`;
+        if (fmt.startsWith("> ")) return `<blockquote><p>${fmt.slice(2)}</p></blockquote>`;
+        return `<p>${fmt}</p>`;
+      }).join("\n");
+    }
+
+    async function recordCheckpoint() {
+      const text = draftEl.value;
+      const curLen = text.length;
+      const added = Math.max(0, curLen - lastLen);
+      const removed = Math.max(0, lastLen - curLen);
+      lastLen = curLen;
+
+      const prevHash = checkpoints.length ? checkpoints[checkpoints.length - 1].chain_hash : "genesis";
+      const textHash = await Core.sha256Hex(text);
+      const tsMs = Date.now();
+      const chainHash = await Core.sha256Hex(`${prevHash}\n${textHash}\n${tsMs}\n`);
+      checkpoints.push({
+        seq: checkpoints.length,
+        chain_hash: chainHash,
+        ts_utc: new Date(tsMs).toISOString().replace(/\.\d+Z$/, "Z"),
+        delta_added: checkpoints.length === 0 ? curLen : added,
+        delta_removed: removed
+      });
+      cpCountEl.textContent = `${checkpoints.length} checkpoint${checkpoints.length === 1 ? "" : "s"}`;
+      Core.drawCheckpointSeismograph(seismoCanvas, document.documentElement, checkpoints);
+    }
+
+    async function updateLiveMerkle() {
+      const blocks = markdownToBlocks(draftEl.value);
+      const digest = await Core.digestBlocks(blocks.map((b) => b.norm));
+      merkleRootEl.textContent = `merkle: ${digest.merkle_root.slice(0, 16)}...`;
+      leafListEl.innerHTML = blocks.map((b, i) => `
+        <div class="leaf-row">
+          <span class="leaf-hash">[${i}] ${digest.block_hashes[i].slice(0, 12)}</span>
+          <span class="leaf-text">${b.norm.replace(/</g, "&lt;")}</span>
+        </div>
+      `).join("");
+      return digest;
+    }
+
+    async function verifyPublishedPane() {
+      if (!currentProof) return;
+      // Clear previous modified styles before re-verifying
+      pubArticleEl.querySelectorAll("[data-holograph-modified]").forEach((el) => {
+        el.removeAttribute("data-holograph-modified");
+        el.style.borderLeft = "";
+        el.style.paddingLeft = "";
+        el.style.opacity = "";
+        el.title = "";
+      });
+      await Core.renderWidget(widgetHost, currentProof, { domRoot: pubArticleEl, highlightModified: true });
+    }
+
+    draftEl.addEventListener("input", () => {
+      updateLiveMerkle();
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(recordCheckpoint, 900);
+    });
+
+    pubArticleEl.addEventListener("input", () => {
+      verifyPublishedPane();
+    });
+
+    smartQuotesBtn.addEventListener("click", () => {
+      pubArticleEl.innerHTML = markdownToSmartHtml(draftEl.value);
+      verifyPublishedPane();
+    });
+
+    sealBtn.addEventListener("click", async () => {
+      sealBtn.disabled = true;
+      try {
+        await recordCheckpoint();
+        if (!currentKeyPair) {
+          currentKeyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+        }
+        const pubRaw = new Uint8Array(await crypto.subtle.exportKey("raw", currentKeyPair.publicKey));
+        const pubB64 = Core.bytesToB64(pubRaw);
+        const pubId = await Core.computePubkeyId(pubB64);
+
+        const rawText = draftEl.value;
+        const rawSha = await Core.sha256Hex(rawText);
+        const digest = await updateLiveMerkle();
+        const startedUtc = checkpoints[0].ts_utc;
+        const sealedUtc = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+        const elapsedSecs = Math.max(0, Math.round((Date.parse(sealedUtc) - Date.parse(startedUtc)) / 1000));
+        const finalChain = checkpoints[checkpoints.length - 1].chain_hash;
+
+        const preimage = Core.signingPreimage({
+          raw_sha256: rawSha,
+          canonical_sha256: digest.canonical_sha256,
+          merkle_root: digest.merkle_root,
+          block_count: digest.block_hashes.length,
+          chain_hash: finalChain,
+          drand_first: null,
+          drand_last: null,
+          sealed_utc: sealedUtc
+        });
+        const sigBuf = await crypto.subtle.sign(
+          { name: "Ed25519" },
+          currentKeyPair.privateKey,
+          new TextEncoder().encode(preimage)
+        );
+        const sigB64 = Core.bytesToB64(new Uint8Array(sigBuf));
+
+        currentProof = {
+          spec: Core.SPEC,
+          author: { name: "playground-author", pubkey_id: pubId, pubkey_ed25519: pubB64 },
+          content: {
+            norm_version: Core.NORM_VERSION,
+            raw_sha256: rawSha,
+            canonical_sha256: digest.canonical_sha256,
+            merkle_root: digest.merkle_root,
+            block_count: digest.block_hashes.length,
+            block_hashes: digest.block_hashes
+          },
+          process: {
+            started_utc: startedUtc,
+            sealed_utc: sealedUtc,
+            elapsed_secs: elapsedSecs,
+            checkpoints: checkpoints.slice()
+          },
+          signature: {
+            alg: "Ed25519",
+            signed_preimage_version: Core.SIGN_PREIMAGE_VERSION,
+            sig_b64: sigB64
+          }
+        };
+
+        const proofMd = `${rawText}\n\n---\n<!-- ${Core.SPEC}\n${JSON.stringify(currentProof, null, 2)}\n-->\n`;
+        exportBtn.href = URL.createObjectURL(new Blob([proofMd], { type: "text/markdown" }));
+        exportBtn.style.display = "inline-block";
+        smartQuotesBtn.disabled = false;
+
+        // Render into Published HTML pane with smart quotes & em-dash to demonstrate Canonical Match
+        pubArticleEl.innerHTML = markdownToSmartHtml(rawText);
+        await verifyPublishedPane();
+      } catch (e) {
+        alert("WebCrypto Ed25519 requires a modern browser over HTTPS or localhost: " + e.message);
+      } finally {
+        sealBtn.disabled = false;
+      }
+    });
+
+    // Theme toggle
+    (function () {
+      const modes = ["System", "Light", "Dark"];
+      const btn = document.getElementById("themeBtn");
+      function apply(m) {
+        const lower = m.toLowerCase();
+        if (lower === "system") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", lower);
+        btn.textContent = m;
+        localStorage.setItem("holograph-theme", m);
+        Core.drawCheckpointSeismograph(seismoCanvas, document.documentElement, checkpoints);
+      }
+      const saved = localStorage.getItem("holograph-theme") || "System";
+      apply(modes.find((x) => x.toLowerCase() === saved.toLowerCase()) || "System");
+      btn.addEventListener("click", () => apply(modes[(modes.indexOf(btn.textContent) + 1) % modes.length]));
+    })();
+
+    recordCheckpoint();
+    updateLiveMerkle();
+  </script>
+</body>
+</html>
