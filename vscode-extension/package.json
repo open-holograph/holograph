@@ -5,6 +5,11 @@
   "version": "1.2.0",
   "publisher": "trsav",
   "license": "MIT",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#111111",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/trsav/git-holograph"
