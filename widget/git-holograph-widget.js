@@ -1,6 +1,12 @@
 /**
  * git-holograph-widget.js - Zero-dependency Holograph-Norm-v1, Holograph-Merkle-v1,
  * Holograph-Sign-v1 (Ed25519 WebCrypto), and Shadow DOM colophon verifier.
+ *
+ * Discovery modes:
+ *   1. <div data-git-holograph="./essay.proof.md"></div>
+ *   2. <div data-git-holograph></div> alongside <!-- holograph-proof-v1 { ... } -->
+ *   3. <link rel="holograph-proof" href="./essay.proof.md"> (auto-attaches after <article>)
+ *   4. Static verifier hash URL: #article=<encoded-url>&proof=<encoded-url>
  */
 (function (root) {
   "use strict";
@@ -137,13 +143,11 @@
 
     function walk(node, activeBlockEl) {
       if (!node) return;
-      // Text node
       if (node.nodeType === 3) {
         if (!currentEl && activeBlockEl) currentEl = activeBlockEl;
         buf += node.nodeValue || "";
         return;
       }
-      // Comment node or non-element (except Document/DocumentFragment)
       if (node.nodeType === 8) return;
       if (node.nodeType === 9 || node.nodeType === 11) {
         const kids = node.childNodes || [];
@@ -154,6 +158,7 @@
 
       const tag = (node.tagName || "").toUpperCase();
       if (IGNORED_TAGS.has(tag)) return;
+      if (node.hasAttribute && node.hasAttribute("data-git-holograph")) return;
       if (tag === "BR") {
         buf += " ";
         return;
@@ -252,12 +257,13 @@
   async function verifyEd25519Proof(proof) {
     try {
       const pubRaw = b64ToBytes(proof.author.pubkey_ed25519);
-      if (pubRaw.length !== 32) return { sig_ok: false, pubkey_id_ok: false, merkle_ok: false };
+      if (pubRaw.length !== 32) {
+        return { sig_ok: false, pubkey_id_ok: false, merkle_ok: false, drand_monotonic: false };
+      }
       const computedId = "sha256:" + toHex(await sha256Bytes(pubRaw));
       const pubkeyIdOk = computedId === proof.author.pubkey_id;
 
-      // Recompute Merkle root from block_hashes
-      const bh = proof.content.block_hashes || [];
+      const bh = (proof.content && proof.content.block_hashes) || [];
       const leaves = bh.map(fromHex);
       const recomputedMerkle = toHex(await merkleTreeHash(leaves));
       const merkleOk = bh.length === proof.content.block_count && recomputedMerkle === proof.content.merkle_root;
@@ -267,12 +273,17 @@
       let drandFirst = null;
       let drandLast = null;
       let drandMonotonic = true;
+      let anchoredCount = 0;
       for (const cp of cps) {
+        let hasAnchor = false;
         if (cp.drand_round != null) {
+          hasAnchor = true;
           if (drandLast != null && cp.drand_round < drandLast) drandMonotonic = false;
           if (drandFirst == null) drandFirst = cp.drand_round;
           drandLast = cp.drand_round;
         }
+        if (cp.rfc3161_tsr_b64) hasAnchor = true;
+        if (hasAnchor) anchoredCount++;
       }
 
       const preimage = signingPreimage({
@@ -307,10 +318,353 @@
         merkle_ok: merkleOk,
         drand_monotonic: drandMonotonic,
         drand_first: drandFirst,
-        drand_last: drandLast
+        drand_last: drandLast,
+        anchored_count: anchoredCount,
+        total_checkpoints: cps.length
       };
     } catch {
       return { sig_ok: false, pubkey_id_ok: false, merkle_ok: false, drand_monotonic: false };
+    }
+  }
+
+  function formatDurationPill(elapsedSecs, anchoredCount, totalCount) {
+    if (!anchoredCount) {
+      return "Offline Seal";
+    }
+    const mins = Math.max(0, Math.round((elapsedSecs || 0) / 60));
+    const spanStr = mins >= 1 ? `${mins}m elapsed` : `${elapsedSecs || 0}s elapsed`;
+    if (anchoredCount < totalCount) {
+      return `UTC Sandwich (${spanStr}, offline gap)`;
+    }
+    return `UTC Sandwich (${spanStr})`;
+  }
+
+  /**
+   * Graceful verification degradation:
+   * 1. Exact raw_sha256 match (when rawText provided)
+   * 2. Canonical Match via Holograph-Norm-v1
+   * 3. Partial Match (X/Y paragraphs) via Holograph-Merkle-v1 leaf set + modified element list
+   */
+  async function verifyDocument(proof, opts) {
+    const o = opts || {};
+    const cryptoRes = await verifyEd25519Proof(proof);
+    const cryptoOk = !!(cryptoRes.sig_ok && cryptoRes.pubkey_id_ok && cryptoRes.merkle_ok && cryptoRes.drand_monotonic);
+
+    let contentLevel = "verified_proof";
+    let contentPill = "Proof Intact";
+    let matchedBlocks = proof.content.block_count || 0;
+    let totalBlocks = proof.content.block_count || 0;
+    const modifiedElements = [];
+    const modifiedIndices = [];
+
+    let rawMatched = false;
+    if (typeof o.rawText === "string") {
+      const rawHash = await sha256Hex(o.rawText);
+      if (rawHash === proof.content.raw_sha256) {
+        rawMatched = true;
+        contentLevel = "exact";
+        contentPill = "Exact Bytes";
+      }
+    }
+
+    if (!rawMatched && (o.domRoot || Array.isArray(o.blocks))) {
+      const domBlocks = o.domRoot
+        ? extractBlocksFromDom(o.domRoot)
+        : o.blocks.map((t) => ({ text: normalizeBlock(t), element: null })).filter((b) => b.text.length > 0);
+      const digest = await digestBlocks(domBlocks.map((b) => b.text));
+
+      if (digest.canonical_sha256 === proof.content.canonical_sha256) {
+        contentLevel = "canonical";
+        contentPill = "Canonical Match";
+        matchedBlocks = totalBlocks;
+      } else {
+        const proofSet = new Set(proof.content.block_hashes || []);
+        const domSet = new Set(digest.block_hashes);
+        matchedBlocks = (proof.content.block_hashes || []).filter((h) => domSet.has(h)).length;
+        for (let i = 0; i < digest.block_hashes.length; i++) {
+          if (!proofSet.has(digest.block_hashes[i])) {
+            modifiedIndices.push(i);
+            if (domBlocks[i] && domBlocks[i].element) {
+              modifiedElements.push(domBlocks[i].element);
+            }
+          }
+        }
+        if (matchedBlocks > 0) {
+          contentLevel = "partial";
+          contentPill = `Partial Match (${matchedBlocks}/${totalBlocks} paragraphs)`;
+        } else {
+          contentLevel = "mismatch";
+          contentPill = "Content Mismatch";
+        }
+      }
+    } else if (!rawMatched && typeof o.rawText === "string") {
+      contentLevel = "mismatch";
+      contentPill = "Content Mismatch";
+    }
+
+    const timePill = formatDurationPill(
+      proof.process ? proof.process.elapsed_secs : 0,
+      cryptoRes.anchored_count || 0,
+      cryptoRes.total_checkpoints || 0
+    );
+    const identityPill = cryptoOk ? "Ed25519 Author Key" : "Invalid Signature";
+
+    return {
+      ok: cryptoOk && (contentLevel === "exact" || contentLevel === "canonical" || contentLevel === "verified_proof"),
+      crypto_ok: cryptoOk,
+      content_level: contentLevel,
+      content_pill: contentPill,
+      time_pill: timePill,
+      identity_pill: identityPill,
+      matched_blocks: matchedBlocks,
+      total_blocks: totalBlocks,
+      modified_indices: modifiedIndices,
+      modified_elements: modifiedElements,
+      crypto: cryptoRes
+    };
+  }
+
+  function parseProofText(txt) {
+    const trimmed = (txt || "").trim();
+    if (trimmed.startsWith("{")) {
+      return { rawText: null, proof: JSON.parse(trimmed) };
+    }
+    const marker = `\n\n---\n<!-- ${SPEC}\n`;
+    const idx = txt.indexOf(marker);
+    if (idx !== -1) {
+      const rawText = txt.slice(0, idx);
+      const rest = txt.slice(idx + marker.length);
+      const jsonStr = rest.split("\n-->")[0].trim();
+      return { rawText, proof: JSON.parse(jsonStr) };
+    }
+    return { rawText: txt, proof: null };
+  }
+
+  function parseHashVerifierParams(hashStr) {
+    const h = (hashStr || "").replace(/^#/, "");
+    if (!h) return null;
+    const params = new URLSearchParams(h);
+    const article = params.get("article");
+    const proof = params.get("proof");
+    if (!article && !proof) return null;
+    return { article, proof };
+  }
+
+  function drawCheckpointSeismograph(canvas, hostEl, checkpoints) {
+    const cs = getComputedStyle(hostEl);
+    const cBg = cs.getPropertyValue("--bg").trim() || "#111111";
+    const cRule = cs.getPropertyValue("--rule").trim() || cs.getPropertyValue("--border").trim() || "#333333";
+    const cInk = cs.getPropertyValue("--ink").trim() || "#eeeeee";
+    const cMuted = cs.getPropertyValue("--ink-2").trim() || "#888888";
+
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    const mid = h / 2;
+    ctx.fillStyle = cBg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = cRule;
+    ctx.beginPath();
+    ctx.moveTo(0, mid);
+    ctx.lineTo(w, mid);
+    ctx.stroke();
+
+    const cps = checkpoints || [];
+    if (!cps.length) return;
+
+    const times = cps.map((c, idx) => (c.ts_utc ? Date.parse(c.ts_utc) : idx * 60000));
+    const tMin = Math.min(...times);
+    const tMax = Math.max(...times);
+    const span = Math.max(tMax - tMin, 1);
+    const maxDelta = Math.max(
+      10,
+      ...cps.map((c) => Math.max(c.delta_added || 0, c.delta_removed || 0))
+    );
+
+    for (let i = 0; i < cps.length; i++) {
+      const cp = cps[i];
+      const frac = cps.length === 1 ? 0.5 : (tMax > tMin ? (times[i] - tMin) / span : i / (cps.length - 1));
+      const x = 8 + frac * (w - 16);
+      const addH = Math.max(3, Math.round(((cp.delta_added || 0) / maxDelta) * (mid - 4)));
+      const remH = cp.delta_removed ? Math.max(3, Math.round((cp.delta_removed / maxDelta) * (mid - 4))) : 0;
+
+      // Upward bar for additions
+      ctx.strokeStyle = cInk;
+      ctx.lineWidth = (cp.drand_round || cp.rfc3161_tsr_b64) ? 2 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, mid);
+      ctx.lineTo(x, mid - addH);
+      ctx.stroke();
+
+      // Downward bar for deletions/revisions
+      if (remH > 0) {
+        ctx.strokeStyle = cMuted;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, mid);
+        ctx.lineTo(x, mid + remH);
+        ctx.stroke();
+      }
+
+      // Square marker at top for UTC/drand anchored checkpoint
+      if (cp.drand_round || cp.rfc3161_tsr_b64) {
+        ctx.fillStyle = cInk;
+        ctx.fillRect(x - 2, 2, 4, 4);
+      }
+    }
+  }
+
+  function highlightModifiedDomElements(elements) {
+    for (const el of elements) {
+      if (!el || !el.style) continue;
+      el.setAttribute("data-holograph-modified", "true");
+      el.style.borderLeft = "3px solid currentColor";
+      el.style.paddingLeft = "10px";
+      el.style.opacity = "0.85";
+      el.title = "Modified after sealing (not present in signed Holograph-Merkle-v1 tree)";
+    }
+  }
+
+  async function renderWidget(host, proof, opts) {
+    const res = await verifyDocument(proof, opts);
+    if (res.modified_elements.length && (opts && opts.highlightModified !== false)) {
+      highlightModifiedDomElements(res.modified_elements);
+    }
+
+    const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+    const authorName = (proof.author && proof.author.name) || "author";
+    const shortId = (res.crypto.computed_pubkey_id || "").replace("sha256:", "").slice(0, 16);
+    const cps = (proof.process && proof.process.checkpoints) || [];
+    const drandInfo = res.crypto.drand_first != null
+      ? (res.crypto.drand_last && res.crypto.drand_last !== res.crypto.drand_first
+          ? `drand#${res.crypto.drand_first}..${res.crypto.drand_last}`
+          : `drand#${res.crypto.drand_first}`)
+      : "";
+
+    shadow.innerHTML = `
+      <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border-radius: 0; }
+        .box { background: var(--surface, #181818); color: var(--ink, #eeeeee); border: 1px solid var(--border, #333333); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+        .box.warn { border-width: 2px; border-color: var(--ink, #eeeeee); }
+        .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .pill { font-size: 11px; padding: 2px 7px; border: 1px solid var(--border, #333333); background: var(--bg, #111111); color: var(--ink, #eeeeee); }
+        .pill.strong { font-weight: 600; border-color: var(--ink, #eeeeee); }
+        .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-2, #888888); }
+        .meta strong { color: var(--ink, #eeeeee); font-weight: 500; }
+        canvas { width: 100%; height: 42px; background: var(--bg, #111111); border: 1px solid var(--rule, #333333); display: block; }
+      </style>
+      <div class="box${res.ok ? "" : " warn"}">
+        <div class="pills">
+          <span class="pill strong">${res.content_pill}</span>
+          <span class="pill">${res.time_pill}</span>
+          <span class="pill">${res.identity_pill}</span>
+        </div>
+        <canvas width="640" height="42"></canvas>
+        <div class="meta">
+          <span><strong>${authorName}</strong> · ${shortId} · ${cps.length} checkpoints · ${proof.content.block_count} paragraphs</span>
+          <span>${drandInfo ? drandInfo + " · " : ""}${proof.process.sealed_utc}</span>
+        </div>
+      </div>
+    `;
+
+    const canvas = shadow.querySelector("canvas");
+    const redraw = () => drawCheckpointSeismograph(canvas, host, cps);
+    redraw();
+    if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+      new MutationObserver(redraw).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"]
+      });
+    }
+    if (typeof window !== "undefined" && window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+    }
+    return res;
+  }
+
+  function findEmbeddedProofComment() {
+    if (typeof document === "undefined") return null;
+    const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const val = (node.nodeValue || "").trim();
+      if (val.startsWith(SPEC)) {
+        return JSON.parse(val.slice(SPEC.length).trim());
+      }
+    }
+    return null;
+  }
+
+  async function initBrowser() {
+    if (typeof document === "undefined") return;
+
+    // 1. Explicit [data-git-holograph] hosts
+    const hosts = Array.from(document.querySelectorAll("[data-git-holograph]"));
+    for (const host of hosts) {
+      const src = host.getAttribute("data-git-holograph");
+      const targetSel = host.getAttribute("data-target");
+      const domRoot = targetSel ? document.querySelector(targetSel) : document.querySelector("article");
+      let rawText = null;
+      let proof = null;
+      if (src) {
+        const txt = await fetch(src).then((r) => r.text());
+        const parsed = parseProofText(txt);
+        rawText = parsed.rawText;
+        proof = parsed.proof;
+      } else {
+        proof = findEmbeddedProofComment();
+      }
+      if (proof) {
+        await renderWidget(host, proof, { rawText, domRoot });
+      }
+    }
+
+    // 2. Auto-discovery via <link rel="holograph-proof" href="...">
+    if (hosts.length === 0) {
+      const linkEl = document.querySelector('link[rel="holograph-proof"][href]');
+      if (linkEl) {
+        try {
+          const txt = await fetch(linkEl.getAttribute("href")).then((r) => r.text());
+          const parsed = parseProofText(txt);
+          if (parsed.proof) {
+            const article = document.querySelector("article") || document.querySelector("main") || document.body;
+            const host = document.createElement("div");
+            host.setAttribute("data-git-holograph", "");
+            host.style.marginTop = "24px";
+            article.insertAdjacentElement("afterend", host);
+            await renderWidget(host, parsed.proof, { rawText: parsed.rawText, domRoot: article });
+          }
+        } catch (e) {
+          console.error("git-holograph auto-discovery failed:", e);
+        }
+      }
+    }
+
+    // 3. Static verifier URL hash mode: #article=<url>&proof=<url>
+    const verifierHost = document.querySelector("[data-holograph-verifier]");
+    if (verifierHost && typeof location !== "undefined") {
+      const params = parseHashVerifierParams(location.hash);
+      if (params && params.proof) {
+        try {
+          const proofTxt = await fetch(params.proof).then((r) => r.text());
+          const parsed = parseProofText(proofTxt);
+          let domRoot = null;
+          if (params.article) {
+            const artHtml = await fetch(params.article).then((r) => r.text());
+            const doc = new DOMParser().parseFromString(artHtml, "text/html");
+            domRoot = doc.querySelector("article") || doc.body;
+          }
+          if (parsed.proof) {
+            await renderWidget(verifierHost, parsed.proof, {
+              rawText: domRoot ? null : parsed.rawText,
+              domRoot,
+              highlightModified: false
+            });
+          }
+        } catch (e) {
+          verifierHost.textContent = "Unable to fetch remote article/proof (check CORS or upload directly).";
+        }
+      }
     }
   }
 
@@ -327,6 +681,12 @@
     signingPreimage,
     computePubkeyId,
     verifyEd25519Proof,
+    verifyDocument,
+    parseProofText,
+    parseHashVerifierParams,
+    drawCheckpointSeismograph,
+    highlightModifiedDomElements,
+    renderWidget,
     sha256Hex,
     sha256Bytes,
     toHex,
@@ -338,5 +698,13 @@
   root.HolographCore = HolographCore;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = HolographCore;
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initBrowser);
+    } else {
+      initBrowser();
+    }
   }
 })(typeof globalThis !== "undefined" ? globalThis : window);

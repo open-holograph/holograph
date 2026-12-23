@@ -116,6 +116,35 @@ if (fs.existsSync(goldenPath)) {
   assert.equal(vRes.merkle_ok, true, "Merkle root mismatch!");
   assert.equal(vRes.drand_monotonic, true, "drand monotonicity failed!");
   console.log("PASS Rust Ed25519 signature verified identically in JS WebCrypto!");
+
+  // Phase 4: Verify graceful degradation pills (Exact Bytes -> Canonical Match -> Partial Match)
+  const exactRes = await Core.verifyDocument(golden.signed_proof, {
+    rawText: vectors.cases[0].markdown
+  });
+  assert.equal(exactRes.ok, true);
+  assert.equal(exactRes.content_pill, "Exact Bytes");
+  assert.equal(exactRes.identity_pill, "Ed25519 Author Key");
+  assert.ok(exactRes.time_pill.startsWith("UTC Sandwich"), exactRes.time_pill);
+
+  const canonRes = await Core.verifyDocument(golden.signed_proof, {
+    domRoot: parseHtmlToDom(vectors.cases[0].html)
+  });
+  assert.equal(canonRes.ok, true);
+  assert.equal(canonRes.content_pill, "Canonical Match");
+
+  const editedHtml = vectors.cases[0].html.replace("really", "truly");
+  const partialRes = await Core.verifyDocument(golden.signed_proof, {
+    domRoot: parseHtmlToDom(editedHtml)
+  });
+  assert.equal(partialRes.content_level, "partial");
+  assert.equal(partialRes.content_pill, "Partial Match (1/2 paragraphs)");
+  assert.deepEqual(partialRes.modified_indices, [1]);
+
+  // Hash verifier URL parsing
+  const hashParsed = Core.parseHashVerifierParams("#article=https%3A%2F%2Fexample.com%2Fpost&proof=https%3A%2F%2Fexample.com%2Fpost.proof.md");
+  assert.equal(hashParsed.article, "https://example.com/post");
+  assert.equal(hashParsed.proof, "https://example.com/post.proof.md");
+  console.log("PASS Phase 4 graceful degradation pills & hash verifier URLs!");
 }
 
 console.log("ALL JS VECTOR TESTS PASSED.");
