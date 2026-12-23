@@ -2,7 +2,7 @@
 
 An open proof-of-composition standard for human-authored text.
 
-[Try in browser (sav.phd/seal)](https://sav.phd/seal/) · [Verify (sav.phd/verify)](https://sav.phd/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph) · [SPEC.md](SPEC.md)
+[Try in browser (sav.phd/seal)](https://sav.phd/seal/) · [Verify (sav.phd/verify)](https://sav.phd/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=OpenHolograph.holograph) · [SPEC.md](SPEC.md)
 
 ![How holograph works: Write, Timestamp, Seal, Verify](diagram.svg)
 
@@ -17,7 +17,7 @@ Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-
 VS Code (bundles `holograph` for macOS, Linux, and Windows):
 
 ```bash
-code --install-extension TomSavage.holograph
+code --install-extension OpenHolograph.holograph
 ```
 
 CLI (macOS & Linux):

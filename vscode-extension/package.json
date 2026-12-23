@@ -2,8 +2,8 @@
   "name": "holograph",
   "displayName": "Holograph",
   "description": "One-click proof-of-composition for Markdown in VS Code. Live cadence seismograph sidebar, automatic background checkpoints, and Ed25519 sealing.",
-  "version": "1.3.0",
-  "publisher": "TomSavage",
+  "version": "1.3.1",
+  "publisher": "OpenHolograph",
   "license": "MIT",
   "icon": "icon.png",
   "galleryBanner": {

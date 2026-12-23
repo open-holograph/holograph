@@ -4,10 +4,10 @@ One-click proof-of-composition for Markdown inside VS Code. Zero runtime npm dep
 
 ## Install
 
-Install **[Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph)** from the VS Code Marketplace:
+Install **[Holograph](https://marketplace.visualstudio.com/items?itemName=OpenHolograph.holograph)** from the VS Code Marketplace:
 
 ```bash
-code --install-extension TomSavage.holograph
+code --install-extension OpenHolograph.holograph
 ```
 
 Only `git` is required on your machine. No separate CLI install needed.
