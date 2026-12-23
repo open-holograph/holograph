@@ -38,111 +38,225 @@
       }
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border-radius: 0; }
-    body { background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
-    .shell { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px 16px; display: flex; flex-direction: column; gap: 14px; }
-    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 10px; gap: 12px; }
+    html, body { background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+    .shell {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 28px 18px 64px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+    }
     .brand { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-    .sub { font-size: 12px; color: var(--ink-2); }
-    .controls { display: flex; gap: 8px; align-items: center; }
+    .sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
     button, a.btn {
-      background: var(--surface); color: var(--ink); border: 1px solid var(--border);
-      padding: 4px 10px; font-size: 12px; cursor: pointer; text-decoration: none;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: none;
     }
     button:hover, a.btn:hover { background: var(--bg); border-color: var(--ink); }
-    button.primary { background: var(--btn-bg); color: var(--btn-ink); border-color: var(--btn-bg); font-weight: 500; }
+    button.primary {
+      background: var(--btn-bg);
+      color: var(--btn-ink);
+      border-color: var(--btn-bg);
+      font-weight: 500;
+    }
+    button.primary:hover { opacity: 0.85; }
     button:disabled { opacity: 0.4; cursor: default; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-    .pane { border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; }
-    .pane-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg); font-size: 12px; }
-    .pane-head strong { font-weight: 600; }
+
+    .chassis {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+    }
+    .bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12px;
+      gap: 12px;
+    }
+    .bar-title { font-weight: 500; color: var(--ink); }
+    .bar-note { font-size: 11px; color: var(--ink-2); }
+
     textarea {
-      width: 100%; min-height: 240px; border: none; background: var(--surface); color: var(--ink);
-      padding: 14px; font-size: 14px; line-height: 1.6; resize: vertical; outline: none;
+      width: 100%;
+      min-height: 220px;
+      border: none;
+      background: var(--surface);
+      color: var(--ink);
+      padding: 20px 24px;
+      font-size: 15px;
+      line-height: 1.65;
+      resize: vertical;
+      outline: none;
+      display: block;
     }
+
+    .strip {
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .strip-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+    canvas {
+      width: 100%;
+      height: 36px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    /* Published Reading Surface */
     .pub-article {
-      min-height: 240px; padding: 14px; font-size: 14px; line-height: 1.6; outline: none;
-      display: flex; flex-direction: column; gap: 10px;
+      padding: 24px 28px;
+      font-size: 16px;
+      line-height: 1.7;
+      outline: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    .pub-article h1, .pub-article h2 { font-size: 17px; font-weight: 600; }
-    .pub-article blockquote { border-left: 2px solid var(--ink-2); padding-left: 10px; color: var(--ink-2); }
-    .section { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-    .label { font-size: 11px; color: var(--ink-2); display: flex; justify-content: space-between; }
-    canvas { width: 100%; height: 42px; background: var(--bg); border: 1px solid var(--border); display: block; }
-    .leaves { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow-y: auto; }
-    .leaf-row { display: flex; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+    .pub-article h1 { font-size: 22px; font-weight: 500; line-height: 1.25; letter-spacing: -0.02em; }
+    .pub-article h2 { font-size: 17px; font-weight: 500; }
+    .pub-article blockquote { border-left: 2px solid var(--ink); padding-left: 14px; color: var(--ink-2); }
+
+    .colophon-area {
+      border-top: 1px solid var(--border);
+      padding: 16px 24px;
+      background: var(--bg);
+    }
+    .caption {
+      font-size: 11px;
+      color: var(--ink-2);
+      padding: 8px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    /* Quiet collapsible Merkle inspection */
+    details.inspect {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 12px;
+    }
+    details.inspect summary {
+      padding: 10px 16px;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--ink-2);
+    }
+    details.inspect summary::-webkit-details-marker { display: none; }
+    details.inspect summary strong { color: var(--ink); font-weight: 500; }
+    details.inspect[open] summary { border-bottom: 1px solid var(--border); }
+    .leaves {
+      padding: 12px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--ink-2);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .leaf-row { display: flex; gap: 12px; align-items: baseline; }
     .leaf-hash { color: var(--ink); flex-shrink: 0; }
     .leaf-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hint { font-size: 11px; color: var(--ink-2); padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg); }
   </style>
 </head>
 <body>
   <div class="shell">
     <header>
       <div>
-        <div class="brand">git-holograph playground</div>
-        <div class="sub">Zero-install static demo of Holograph-Norm-v1, RFC 6962 paragraph Merkle trees, and native WebCrypto Ed25519.</div>
+        <div class="brand">git-holograph</div>
+        <div class="sub">Holograph-Norm-v1, RFC 6962 paragraph Merkle tree, and WebCrypto Ed25519</div>
       </div>
       <div class="controls">
-        <a class="btn" href="../SPEC.md">SPEC.md</a>
+        <a class="btn" href="../SPEC.md">Spec</a>
         <button id="themeBtn">System</button>
       </div>
     </header>
 
-    <div class="grid">
-      <!-- LEFT: DRAFTING + SEALING -->
-      <div class="pane">
-        <div class="pane-head">
-          <strong>1. Draft (Markdown)</strong>
-          <div class="controls">
-            <button id="sealBtn" class="primary">Seal (Ed25519)</button>
-            <a id="exportBtn" class="btn" style="display:none" download="playground.proof.md">Export .proof.md</a>
-          </div>
+    <!-- STAGE 1: AUTHOR DRAFT -->
+    <section class="chassis">
+      <div class="bar">
+        <span class="bar-title">1. Author Draft</span>
+        <div class="controls">
+          <a id="exportBtn" class="btn" style="display:none" download="playground.proof.md">Export .proof.md</a>
+          <button id="sealBtn" class="primary">Seal</button>
         </div>
-        <textarea id="draft" spellcheck="false"># On Writing by Hand
+      </div>
+      <textarea id="draft" spellcheck="false"># On Writing by Hand
 
-Good software should disappear behind the work. When you publish an essay to Substack, Ghost, or Medium, the platform silently replaces straight quotes with "smart quotes" and converts dashes - breaking any naive SHA-256 hash.
+Good software should disappear behind the work. When an essay is published to Substack, Ghost, or Medium, the platform silently replaces straight quotes with "smart quotes" and converts dashes - breaking any naive SHA-256 hash.
 
 Holograph-Norm-v1 canonicalizes visible blocks into a shared RFC 6962 Merkle tree. Typographic reformatting still verifies as Canonical Match.
 
-Edit a single word in the Published HTML pane on the right to see Partial Match pinpoint the exact modified paragraph.</textarea>
-
-        <div class="section">
-          <div class="label">
-            <span>Save-cadence seismograph (no deleted draft text logged)</span>
-            <span id="cpCount">1 checkpoint</span>
-          </div>
-          <canvas id="seismo" width="520" height="42"></canvas>
+Edit a single word in the published copy below to see Partial Match pinpoint the exact modified paragraph.</textarea>
+      <div class="strip">
+        <div class="strip-row">
+          <span>Save-cadence seismograph</span>
+          <span id="cpCount">1 checkpoint</span>
         </div>
+        <canvas id="seismo" width="700" height="36"></canvas>
+      </div>
+    </section>
 
-        <div class="section">
-          <div class="label">
-            <span>Live Holograph-Merkle-v1 leaves</span>
-            <span id="merkleRoot">merkle: ...</span>
-          </div>
-          <div id="leafList" class="leaves"></div>
+    <!-- STAGE 2: PUBLISHED HTML VERIFIER -->
+    <section class="chassis">
+      <div class="bar">
+        <span class="bar-title">2. Published HTML</span>
+        <div class="controls">
+          <span class="bar-note">Smart quotes &amp; em-dash applied</span>
+          <button id="resetPubBtn">Reset</button>
         </div>
       </div>
-
-      <!-- RIGHT: PUBLISHED HTML VERIFIER -->
-      <div class="pane">
-        <div class="pane-head">
-          <strong>2. Published HTML Verifier (editable)</strong>
-          <div class="controls">
-            <button id="smartQuotesBtn" disabled>Re-apply smart quotes</button>
-          </div>
-        </div>
-        <article id="pubArticle" class="pub-article" contenteditable="true" spellcheck="false">
-          <p style="color:var(--ink-2)">Click <strong>Seal (Ed25519)</strong> on the left to sign this draft with an ephemeral browser Ed25519 key and populate the published HTML verifier.</p>
-        </article>
-        <div class="section">
-          <div id="widgetHost"></div>
-        </div>
-        <div class="hint">
-          Try editing a word inside the Published HTML pane above. Smart quotes and dashes verify as <strong>Canonical Match</strong>; changing a word degrades cleanly to <strong>Partial Match (X/Y paragraphs)</strong> and highlights the exact modified paragraph.
-        </div>
+      <article id="pubArticle" class="pub-article" contenteditable="true" spellcheck="false"></article>
+      <div class="colophon-area">
+        <div id="widgetHost"></div>
       </div>
-    </div>
+      <div class="caption">
+        Click any word in the published copy above and edit it to see graceful degradation from <strong>Canonical Match</strong> to <strong>Partial Match</strong>.
+      </div>
+    </section>
+
+    <!-- COLLAPSIBLE MERKLE LEAF INSPECTOR -->
+    <details class="inspect">
+      <summary>
+        <span><strong>Paragraph Merkle Tree</strong> (Holograph-Merkle-v1)</span>
+        <span id="merkleRoot">merkle: ...</span>
+      </summary>
+      <div id="leafList" class="leaves"></div>
+    </details>
   </div>
 
   <script src="../widget/git-holograph-widget.js"></script>
@@ -152,7 +266,7 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
     const pubArticleEl = document.getElementById("pubArticle");
     const sealBtn = document.getElementById("sealBtn");
     const exportBtn = document.getElementById("exportBtn");
-    const smartQuotesBtn = document.getElementById("smartQuotesBtn");
+    const resetPubBtn = document.getElementById("resetPubBtn");
     const leafListEl = document.getElementById("leafList");
     const merkleRootEl = document.getElementById("merkleRoot");
     const cpCountEl = document.getElementById("cpCount");
@@ -166,11 +280,13 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
     let currentKeyPair = null;
 
     function markdownToBlocks(md) {
-      // Lightweight block splitter matching Holograph-Norm-v1 for playground live preview
       const chunks = md.replace(/\r\n/g, "\n").split(/\n\s*\n/);
       const out = [];
       for (const raw of chunks) {
-        const stripped = raw.replace(/^\s{0,3}#{1,6}\s+/, "").replace(/^\s*>\s?/gm, "").replace(/^\s*[-*+]\s+/gm, "");
+        const stripped = raw
+          .replace(/^\s{0,3}#{1,6}\s+/, "")
+          .replace(/^\s*>\s?/gm, "")
+          .replace(/^\s*[-*+]\s+/gm, "");
         const norm = Core.normalizeBlock(stripped);
         if (norm) out.push({ raw: raw.trim(), norm });
       }
@@ -180,10 +296,9 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
     function markdownToSmartHtml(md) {
       const chunks = md.replace(/\r\n/g, "\n").split(/\n\s*\n/);
       return chunks.map((chunk) => {
-        let t = chunk.trim();
+        const t = chunk.trim();
         if (!t) return "";
-        // Apply typical CMS typography: smart quotes + em-dash (1-to-1 fold under Holograph-Norm-v1)
-        let fmt = t
+        const fmt = t
           .replace(/ - /g, " \u2014 ")
           .replace(/"([^"]+)"/g, "\u201c$1\u201d")
           .replace(/'/g, "\u2019");
@@ -219,10 +334,10 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
     async function updateLiveMerkle() {
       const blocks = markdownToBlocks(draftEl.value);
       const digest = await Core.digestBlocks(blocks.map((b) => b.norm));
-      merkleRootEl.textContent = `merkle: ${digest.merkle_root.slice(0, 16)}...`;
+      merkleRootEl.textContent = `${blocks.length} blocks · ${digest.merkle_root.slice(0, 14)}`;
       leafListEl.innerHTML = blocks.map((b, i) => `
         <div class="leaf-row">
-          <span class="leaf-hash">[${i}] ${digest.block_hashes[i].slice(0, 12)}</span>
+          <span class="leaf-hash">[${i}] ${digest.block_hashes[i].slice(0, 14)}</span>
           <span class="leaf-text">${b.norm.replace(/</g, "&lt;")}</span>
         </div>
       `).join("");
@@ -231,7 +346,6 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
 
     async function verifyPublishedPane() {
       if (!currentProof) return;
-      // Clear previous modified styles before re-verifying
       pubArticleEl.querySelectorAll("[data-holograph-modified]").forEach((el) => {
         el.removeAttribute("data-holograph-modified");
         el.style.borderLeft = "";
@@ -242,22 +356,7 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
       await Core.renderWidget(widgetHost, currentProof, { domRoot: pubArticleEl, highlightModified: true });
     }
 
-    draftEl.addEventListener("input", () => {
-      updateLiveMerkle();
-      clearTimeout(pauseTimer);
-      pauseTimer = setTimeout(recordCheckpoint, 900);
-    });
-
-    pubArticleEl.addEventListener("input", () => {
-      verifyPublishedPane();
-    });
-
-    smartQuotesBtn.addEventListener("click", () => {
-      pubArticleEl.innerHTML = markdownToSmartHtml(draftEl.value);
-      verifyPublishedPane();
-    });
-
-    sealBtn.addEventListener("click", async () => {
+    async function sealDraft() {
       sealBtn.disabled = true;
       try {
         await recordCheckpoint();
@@ -295,7 +394,7 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
 
         currentProof = {
           spec: Core.SPEC,
-          author: { name: "playground-author", pubkey_id: pubId, pubkey_ed25519: pubB64 },
+          author: { name: "author", pubkey_id: pubId, pubkey_ed25519: pubB64 },
           content: {
             norm_version: Core.NORM_VERSION,
             raw_sha256: rawSha,
@@ -320,19 +419,28 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
         const proofMd = `${rawText}\n\n---\n<!-- ${Core.SPEC}\n${JSON.stringify(currentProof, null, 2)}\n-->\n`;
         exportBtn.href = URL.createObjectURL(new Blob([proofMd], { type: "text/markdown" }));
         exportBtn.style.display = "inline-block";
-        smartQuotesBtn.disabled = false;
 
-        // Render into Published HTML pane with smart quotes & em-dash to demonstrate Canonical Match
         pubArticleEl.innerHTML = markdownToSmartHtml(rawText);
         await verifyPublishedPane();
       } catch (e) {
-        alert("WebCrypto Ed25519 requires a modern browser over HTTPS or localhost: " + e.message);
+        widgetHost.innerHTML = `<div style="font-size:12px;color:var(--ink-2)">WebCrypto Ed25519 requires HTTPS or localhost (${e.message}).</div>`;
       } finally {
         sealBtn.disabled = false;
       }
+    }
+
+    draftEl.addEventListener("input", () => {
+      updateLiveMerkle();
+      clearTimeout(pauseTimer);
+      pauseTimer = setTimeout(recordCheckpoint, 900);
+    });
+    pubArticleEl.addEventListener("input", verifyPublishedPane);
+    sealBtn.addEventListener("click", sealDraft);
+    resetPubBtn.addEventListener("click", () => {
+      pubArticleEl.innerHTML = markdownToSmartHtml(draftEl.value);
+      verifyPublishedPane();
     });
 
-    // Theme toggle
     (function () {
       const modes = ["System", "Light", "Dark"];
       const btn = document.getElementById("themeBtn");
@@ -349,8 +457,8 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
       btn.addEventListener("click", () => apply(modes[(modes.indexOf(btn.textContent) + 1) % modes.length]));
     })();
 
-    recordCheckpoint();
-    updateLiveMerkle();
+    // Auto-seal on load so visitors immediately see live Canonical Match verification
+    sealDraft();
   </script>
 </body>
 </html>
