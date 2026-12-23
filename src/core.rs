@@ -576,6 +576,38 @@ pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<
     })
 }
 
+pub fn tsa_map_ref_for_file(rel_path: &str) -> String {
+    let clean = rel_path.trim_matches('/').replace('\\', "/");
+    format!("refs/compose-tsa/{clean}")
+}
+
+pub fn load_tsa_map(repo: &Path, rel_path: &str) -> BTreeMap<String, String> {
+    match get_ref(repo, &tsa_map_ref_for_file(rel_path)) {
+        Some(sha) => run_git(&["cat-file", "-p", &sha], repo, None)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok())
+            .unwrap_or_default(),
+        None => BTreeMap::new(),
+    }
+}
+
+pub fn save_tsa_for_chain_hash(
+    repo: &Path,
+    rel_path: &str,
+    chain_hash: &str,
+    tsr_b64: &str,
+) -> Result<()> {
+    let mut map = load_tsa_map(repo, rel_path);
+    map.insert(chain_hash.to_string(), tsr_b64.to_string());
+    let sha = hash_object_write(repo, &serde_json::to_vec(&map)?)?;
+    run_git(&["update-ref", &tsa_map_ref_for_file(rel_path), &sha], repo, None)?;
+    Ok(())
+}
+
+pub fn clear_tsa_map(repo: &Path, rel_path: &str) {
+    let _ = run_git(&["update-ref", "-d", &tsa_map_ref_for_file(rel_path)], repo, None);
+}
+
 pub fn seal_file(
     repo: &Path,
     rel_path: &str,
@@ -588,7 +620,7 @@ pub fn seal_file(
     let raw_sha256 = hex::encode(Sha256::digest(&raw));
     let digest = norm::digest_markdown(&text_utf8);
 
-    // Ensure current file state is captured as the final checkpoint
+    // Ensure current file state is captured as the final checkpoint (100% offline)
     record_checkpoint(repo, rel_path, None, None)?;
     let ref_name = ref_name_for_file(rel_path);
     let head_sha =
@@ -598,7 +630,17 @@ pub fn seal_file(
         bail!("empty compose chain for {rel_path}");
     }
 
-    // Optional RFC 3161 TSA anchor on final chain_hash
+    // Merge any non-blocking background RFC 3161 TSA tokens recorded during `watch`
+    let tsa_map = load_tsa_map(repo, rel_path);
+    for (_, cp) in &mut chain {
+        if cp.rfc3161_tsr_b64.is_none() {
+            if let Some(tok) = tsa_map.get(&cp.chain_hash) {
+                cp.rfc3161_tsr_b64 = Some(tok.clone());
+            }
+        }
+    }
+
+    // Optional RFC 3161 TSA anchor on final chain_hash (only when --timestamp is set)
     if let Some(url) = tsa_url {
         let final_hash = chain.last().unwrap().1.chain_hash.clone();
         let d = Sha256::digest(final_hash.as_bytes());
@@ -698,6 +740,7 @@ pub fn seal_file(
         Holograph-Signature: {sig_b64}\n"
     );
     run_git(&["commit", "--allow-empty", "-m", &commit_msg], repo, None)?;
+    clear_tsa_map(repo, rel_path);
     Ok(proof)
 }
 
@@ -841,6 +884,29 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         }
         _ => None,
     };
+    let time_label = if anchored_checkpoints == 0 {
+        format!("Offline Seal ({}s elapsed)", proof.process.elapsed_secs)
+    } else if let Some(span) = anchored_span_secs {
+        let mins = (span / 60).max(1);
+        if has_offline_gap {
+            format!(
+                "UTC Sandwich ({}m anchored, {}s total elapsed; offline gap present)",
+                mins, proof.process.elapsed_secs
+            )
+        } else {
+            format!("UTC Sandwich ({}m elapsed)", mins)
+        }
+    } else {
+        let mins = (proof.process.elapsed_secs / 60).max(0);
+        if has_offline_gap {
+            format!(
+                "UTC Sandwich ({}m elapsed, {}/{} anchored; offline gap present)",
+                mins, anchored_checkpoints, total_checkpoints
+            )
+        } else {
+            format!("UTC Sandwich ({}m elapsed)", mins)
+        }
+    };
 
     Ok(serde_json::json!({
         "has_proof": true,
@@ -860,6 +926,7 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         "tsa_ok": tsa_ok,
         "tsa_times": tsa_times,
         "time_summary": {
+            "label": time_label,
             "elapsed_secs": proof.process.elapsed_secs,
             "anchored_checkpoints": anchored_checkpoints,
             "total_checkpoints": total_checkpoints,
@@ -956,6 +1023,75 @@ mod tests {
         let spoofed = md.replace(&proof.author.pubkey_id, "sha256:0000");
         let v3 = verify_proof_md_content(&spoofed).unwrap();
         assert_eq!(v3["verified"], Value::Bool(false));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_offline_gap_and_background_tsa_merge() {
+        let dir = std::env::temp_dir().join(format!("holograph-p3-{}", now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        init_repo(&dir, "bob", "bob@local").unwrap();
+        run_git(&["config", "commit.gpgsign", "false"], &dir, None).unwrap();
+
+        // Checkpoint 0: anchored with drand + synthetic TSA (merged via save_tsa_for_chain_hash)
+        fs::write(dir.join("draft.md"), "Opening line.\n").unwrap();
+        let (_, cp0) = record_checkpoint(
+            &dir,
+            "draft.md",
+            Some(DrandPulse {
+                round: 5000,
+                randomness: "aa".repeat(32),
+            }),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let d0 = Sha256::digest(cp0.chain_hash.as_bytes());
+        let mut der = Vec::new();
+        der.extend_from_slice(&[0x30, 0x82, 0x01, 0x00]);
+        der.extend_from_slice(&[0x30, 0x03, 0x02, 0x01, 0x00]);
+        der.extend_from_slice(&[
+            0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05,
+            0x00, 0x04, 0x20,
+        ]);
+        der.extend_from_slice(&d0);
+        der.extend_from_slice(&[0x18, 0x0f]);
+        der.extend_from_slice(b"20261223100000Z");
+        der.resize(260, 0x00);
+        save_tsa_for_chain_hash(&dir, "draft.md", &cp0.chain_hash, &B64.encode(&der)).unwrap();
+
+        // Checkpoint 1: offline save (simulates flight / flaky Wi-Fi)
+        fs::write(dir.join("draft.md"), "Opening line.\n\nOffline middle paragraph.\n").unwrap();
+        record_checkpoint(&dir, "draft.md", None, None).unwrap();
+
+        // Checkpoint 2: back online with newer drand round
+        fs::write(
+            dir.join("draft.md"),
+            "Opening line.\n\nOffline middle paragraph.\n\nClosing line.\n",
+        )
+        .unwrap();
+        record_checkpoint(
+            &dir,
+            "draft.md",
+            Some(DrandPulse {
+                round: 5010,
+                randomness: "bb".repeat(32),
+            }),
+            None,
+        )
+        .unwrap();
+
+        // 100% offline seal still succeeds and merges the background TSA token
+        let proof = seal_file(&dir, "draft.md", "Seal with offline gap", "bob", None).unwrap();
+        assert_eq!(proof.process.checkpoints.len(), 3);
+        assert!(proof.process.checkpoints[0].rfc3161_tsr_b64.is_some());
+
+        let v = verify_commit(&dir, "HEAD").unwrap();
+        assert_eq!(v["verified"], Value::Bool(true));
+        assert_eq!(v["tsa_ok"], Value::Bool(true));
+        assert_eq!(v["time_summary"]["has_offline_gap"], Value::Bool(true));
+        assert_eq!(v["time_summary"]["anchored_checkpoints"], 2);
+        assert_eq!(v["time_summary"]["total_checkpoints"], 3);
         let _ = fs::remove_dir_all(&dir);
     }
 }

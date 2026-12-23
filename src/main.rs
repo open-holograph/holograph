@@ -98,31 +98,131 @@ async fn main() -> Result<()> {
             let name = core::default_author(&cwd);
             let email = core::default_email(&cwd);
             core::init_repo(&cwd, &name, &email)?;
-            println!("git-holograph watching {} (Ctrl+C to stop)", file);
-            let mut last_anchor = std::time::Instant::now();
-            let mut anchored_first = false;
+            println!(
+                "git-holograph watching {} (non-blocking local recording{}; Ctrl+C to stop)",
+                file,
+                if anchor_secs > 0 {
+                    format!(", async drand/RFC 3161 anchor every {}s", anchor_secs)
+                } else {
+                    ", 100% offline".to_string()
+                }
+            );
+
+            let git_lock = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+            let anchor_in_flight = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let last_anchor_ms = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(0));
+
             loop {
                 if cwd.join(&file).exists() {
-                    let due_anchor = anchor_secs > 0
-                        && (!anchored_first || last_anchor.elapsed().as_secs() >= anchor_secs);
-                    let drand = if due_anchor {
-                        core::fetch_drand_latest().ok()
-                    } else {
-                        None
+                    let recorded = {
+                        let _guard = git_lock.lock().await;
+                        core::record_checkpoint(&cwd, &file, None, None)
                     };
-                    if let Ok(Some((sha, cp))) =
-                        core::record_checkpoint(&cwd, &file, drand, None)
-                    {
-                        println!("  checkpoint #{} {}", cp.seq, &sha[..8]);
-                        if due_anchor {
-                            let digest = sha2::Sha256::digest(cp.chain_hash.as_bytes());
-                            match core::fetch_rfc3161_timestamp(&digest, &tsa_url) {
-                                Ok(_) => {
-                                    anchored_first = true;
-                                    last_anchor = std::time::Instant::now();
+                    if let Ok(Some((sha, cp))) = recorded {
+                        println!(
+                            "  [{}] checkpoint #{} {} (+{} -{} chars)",
+                            cp.ts_utc,
+                            cp.seq,
+                            &sha[..8],
+                            cp.delta_added,
+                            cp.delta_removed
+                        );
+
+                        // Trigger non-blocking background UTC anchoring if interval elapsed
+                        let now = core::now_ms();
+                        let prev_ms = last_anchor_ms.load(std::sync::atomic::Ordering::Relaxed);
+                        let due = anchor_secs > 0
+                            && (prev_ms == 0 || (now - prev_ms) >= (anchor_secs as i64) * 1000);
+                        if due
+                            && !anchor_in_flight.swap(true, std::sync::atomic::Ordering::SeqCst)
+                        {
+                            let repo_bg = cwd.clone();
+                            let file_bg = file.clone();
+                            let tsa_bg = tsa_url.clone();
+                            let lock_bg = git_lock.clone();
+                            let inflight_bg = anchor_in_flight.clone();
+                            let last_ms_bg = last_anchor_ms.clone();
+
+                            tokio::spawn(async move {
+                                // 1. Fetch drand off the main loop (non-fatal on offline/timeout)
+                                let drand_res =
+                                    tokio::task::spawn_blocking(core::fetch_drand_latest).await;
+                                let pulse = match drand_res {
+                                    Ok(Ok(p)) => Some(p),
+                                    Ok(Err(e)) => {
+                                        eprintln!("  warn: drand unreachable ({e}); continuing offline");
+                                        None
+                                    }
+                                    Err(e) => {
+                                        eprintln!("  warn: drand task error ({e}); continuing offline");
+                                        None
+                                    }
+                                };
+
+                                // 2. Record drand-bound checkpoint under brief local lock
+                                let target_chain_hash = if let Some(p) = pulse {
+                                    let round = p.round;
+                                    let _guard = lock_bg.lock().await;
+                                    match core::record_checkpoint(&repo_bg, &file_bg, Some(p), None)
+                                    {
+                                        Ok(Some((asha, acp))) => {
+                                            println!(
+                                                "  [anchor] drand#{} bound into checkpoint #{} ({})",
+                                                round,
+                                                acp.seq,
+                                                &asha[..8]
+                                            );
+                                            Some(acp.chain_hash)
+                                        }
+                                        _ => None,
+                                    }
+                                } else {
+                                    // Even if drand failed, still attempt TSA on latest local chain_hash
+                                    let _guard = lock_bg.lock().await;
+                                    let rname = core::ref_name_for_file(&file_bg);
+                                    core::get_ref(&repo_bg, &rname)
+                                        .and_then(|h| core::load_chain(&repo_bg, &h).ok())
+                                        .and_then(|c| c.into_iter().last().map(|(_, cp)| cp.chain_hash))
+                                };
+
+                                // 3. Fetch RFC 3161 TSA off the main loop (non-fatal on offline/timeout)
+                                let mut anchored_any = false;
+                                if let Some(ch) = target_chain_hash {
+                                    let digest = sha2::Sha256::digest(ch.as_bytes()).to_vec();
+                                    let url_clone = tsa_bg.clone();
+                                    let tsa_res = tokio::task::spawn_blocking(move || {
+                                        core::fetch_rfc3161_timestamp(&digest, &url_clone)
+                                    })
+                                    .await;
+                                    match tsa_res {
+                                        Ok(Ok(tsr_b64)) => {
+                                            let _guard = lock_bg.lock().await;
+                                            if core::save_tsa_for_chain_hash(
+                                                &repo_bg, &file_bg, &ch, &tsr_b64,
+                                            )
+                                            .is_ok()
+                                            {
+                                                println!(
+                                                    "  [anchor] RFC 3161 UTC timestamp recorded for {}",
+                                                    &ch[..8]
+                                                );
+                                                anchored_any = true;
+                                            }
+                                        }
+                                        Ok(Err(e)) => {
+                                            eprintln!("  warn: RFC 3161 TSA unreachable ({e}); continuing offline");
+                                        }
+                                        Err(e) => {
+                                            eprintln!("  warn: TSA task error ({e}); continuing offline");
+                                        }
+                                    }
                                 }
-                                Err(e) => eprintln!("  warn: TSA anchor skipped ({e})"),
-                            }
+
+                                // Always space out retries by anchor_secs so offline sessions never hammer the network
+                                last_ms_bg.store(core::now_ms(), std::sync::atomic::Ordering::Relaxed);
+                                let _ = anchored_any;
+                                inflight_bg.store(false, std::sync::atomic::Ordering::SeqCst);
+                            });
                         }
                     }
                 }
