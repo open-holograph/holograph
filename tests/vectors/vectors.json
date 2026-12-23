@@ -1,0 +1,61 @@
+{
+  "spec": "holograph-proof-v1",
+  "norm_version": "Holograph-Norm-v1",
+  "ed25519_test_seed_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "cases": [
+    {
+      "name": "smart_quotes_and_dashes",
+      "markdown": "# On Craft\n\nHe said \"hello\" - it's 'fine' -- really.\n",
+      "html": "<article><h1>On Craft</h1><p>He said \u201chello\u201d \u2014 it\u2019s \u2018fine\u2019 \u2013\u2212 really.</p></article>",
+      "expected_blocks": [
+        "On Craft",
+        "He said \"hello\" - it's 'fine' -- really."
+      ]
+    },
+    {
+      "name": "ligatures_nbsp_and_invisibles",
+      "markdown": "A \ufb01ne \ufb02ow\u00a0of\u00adtext\u200bwith\u2060bom\ufeff and\tmultiple\u2028spaces.\n",
+      "html": "<p>A fi\u00adne fl\u200bow\u00a0of\u00adtext\u200bwith\u2060bom\ufeff   and\nmultiple\u2029spaces.</p>",
+      "expected_blocks": [
+        "A fine flow oftextwithbom and multiple spaces."
+      ]
+    },
+    {
+      "name": "emoji_zwj_and_zwnj_preserved",
+      "markdown": "Technologist \ud83d\udc69\u200d\ud83d\udcbb and Persian \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 stay intact.\n",
+      "html": "<p>Technologist \ud83d\udc69\u200d\ud83d\udcbb and Persian \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 stay intact.</p>",
+      "expected_blocks": [
+        "Technologist \ud83d\udc69\u200d\ud83d\udcbb and Persian \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 stay intact."
+      ]
+    },
+    {
+      "name": "nested_lists_blockquotes_and_ignored_tags",
+      "markdown": "## Outline\n\nIntro with [a link](https://example.com) and *emphasis*\nand a soft break.\n\n![ignored alt](pic.png)\n\n> Quote para one.\n>\n> Quote para two.\n\n- Parent item\n  - Child one\n  - Child two\n- Second item\n\n---\n\n```js\nconst x = 1;\nconsole.log(x);\n```\n",
+      "html": "<nav>Skip nav</nav><article><script>alert(1)</script><style>body{}</style><!-- comment --><h2>Outline</h2><p>Intro with <a href=\"https://example.com\">a link</a> and <em>emphasis</em><br>and a soft break.</p><figure><img src=\"pic.png\" alt=\"ignored alt\"><figcaption>Drop caption</figcaption></figure><aside>Drop aside</aside><svg><text>Drop svg</text></svg><blockquote><p>Quote para one.</p><p>Quote para two.</p></blockquote><ul><li>Parent item<ul><li>Child one</li><li>Child two</li></ul></li><li>Second item</li></ul><hr><pre><code>const x = 1;\nconsole.log(x);\n</code></pre></article><footer>Drop footer</footer>",
+      "expected_blocks": [
+        "Outline",
+        "Intro with a link and emphasis and a soft break.",
+        "Quote para one.",
+        "Quote para two.",
+        "Parent item",
+        "Child one",
+        "Child two",
+        "Second item",
+        "const x = 1; console.log(x);"
+      ]
+    },
+    {
+      "name": "empty_document",
+      "markdown": "   \n\n---\n",
+      "html": "<!-- empty --><hr><img src=\"a.png\" alt=\"x\">",
+      "expected_blocks": []
+    }
+  ],
+  "partial_match_case": {
+    "original_markdown": "# Title\n\nParagraph one stays identical.\n\nParagraph two has a tpyo here.\n\nParagraph three stays identical.\n",
+    "published_html": "<article><h1>Title</h1><p>Paragraph one stays identical.</p><p>Paragraph two has a typo here.</p><p>Paragraph three stays identical.</p></article>",
+    "expected_matched_blocks": 3,
+    "expected_total_blocks": 4,
+    "expected_changed_indices": [2]
+  }
+}

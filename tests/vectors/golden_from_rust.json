@@ -1,0 +1,117 @@
+{
+  "cases": {
+    "emoji_zwj_and_zwnj_preserved": {
+      "block_hashes": [
+        "78947e42fbaba744d7c68de1c26e5bab1d47e0177ee9048018823c1ce46ec9c4"
+      ],
+      "blocks": [
+        "Technologist 👩‍💻 and Persian می‌خواهم stay intact."
+      ],
+      "canonical_sha256": "4eef398595720bf8f168c160feaed41d64baac475d7af5b801c081fc4baee300",
+      "merkle_root": "78947e42fbaba744d7c68de1c26e5bab1d47e0177ee9048018823c1ce46ec9c4"
+    },
+    "empty_document": {
+      "block_hashes": [],
+      "blocks": [],
+      "canonical_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "merkle_root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "ligatures_nbsp_and_invisibles": {
+      "block_hashes": [
+        "e77750fd1bb49f6fea8d0d112d2a189a508ee388db7ae7c9eb78bc30a57030da"
+      ],
+      "blocks": [
+        "A fine flow oftextwithbom and multiple spaces."
+      ],
+      "canonical_sha256": "f8fe9df376df18e2bd952efeb87d809150b489785635616d1932648ccf240549",
+      "merkle_root": "e77750fd1bb49f6fea8d0d112d2a189a508ee388db7ae7c9eb78bc30a57030da"
+    },
+    "nested_lists_blockquotes_and_ignored_tags": {
+      "block_hashes": [
+        "61aff503bd3b4f6253acbdf4ccb969bdd4d5773a25a40c44ef398c1a7ef0aa87",
+        "c48d3453f7f78932240584fcd87b9dff8b56620a1b82b4c5a71c89b3d295a18b",
+        "e335d3eba39aa51b45d637daf0252f1c899a6cb0c00f63deb69f93733f9ef521",
+        "55dadc84dffc850004374ff4a08f9ef13da25089e4836f3113ee60f67e8d9594",
+        "8cd4247dca8f31ffdc0916d4ae35e59b05b30486e4e68206ecce9edddce82324",
+        "1b5c7a7dd86da6d6106888b541a98ff0fdf8f642abda0d708b91d545f5817008",
+        "e4ae25119f76488880ae3251f87f740d39ec6b84ad9bc070eb835c10b940cdbf",
+        "23f2a3a1e130bf1b3507dd30ac596560f762be5854221bdbe7cfa10cb74d1f73",
+        "ca6a028324dd11cff131299a14e343cce9aee544f62225ccaf10e64886d59cba"
+      ],
+      "blocks": [
+        "Outline",
+        "Intro with a link and emphasis and a soft break.",
+        "Quote para one.",
+        "Quote para two.",
+        "Parent item",
+        "Child one",
+        "Child two",
+        "Second item",
+        "const x = 1; console.log(x);"
+      ],
+      "canonical_sha256": "d001941c2667684e6ae86defd9c2688da0addebdf9dc38430e073035d2a243be",
+      "merkle_root": "3880befe9d17e368dced074d499908b1b1ff53e6f456dbb903943e37cc482308"
+    },
+    "smart_quotes_and_dashes": {
+      "block_hashes": [
+        "c3b66c2375379ac094765a074dc3637e7627c21afdb472a99ce195ef8b794327",
+        "b6f9c1f29bac1d82aceba559e7347808edfd796dbda59b0c3ef9bfa94a0891b3"
+      ],
+      "blocks": [
+        "On Craft",
+        "He said \"hello\" - it's 'fine' -- really."
+      ],
+      "canonical_sha256": "bc014b49a4ae0d66b5c931396d10d3f949161f0171eda46f08d5028b98c55548",
+      "merkle_root": "a26e5102e080e18d4bd6389ebd9fb1cfd604a41b5483d4bf92206ebeb7389977"
+    }
+  },
+  "signed_proof": {
+    "author": {
+      "name": "vector-author",
+      "pubkey_ed25519": "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
+      "pubkey_id": "sha256:65b60673d6ed884bf01c2c222d82ada0740f29ac3355d6a925c81f17f47a27b8"
+    },
+    "content": {
+      "block_count": 2,
+      "block_hashes": [
+        "c3b66c2375379ac094765a074dc3637e7627c21afdb472a99ce195ef8b794327",
+        "b6f9c1f29bac1d82aceba559e7347808edfd796dbda59b0c3ef9bfa94a0891b3"
+      ],
+      "canonical_sha256": "bc014b49a4ae0d66b5c931396d10d3f949161f0171eda46f08d5028b98c55548",
+      "merkle_root": "a26e5102e080e18d4bd6389ebd9fb1cfd604a41b5483d4bf92206ebeb7389977",
+      "norm_version": "Holograph-Norm-v1",
+      "raw_sha256": "4698de20295d178e08586f93d810e357df363ca3137581f99573b8a2d12a4797"
+    },
+    "process": {
+      "checkpoints": [
+        {
+          "chain_hash": "8667429719a54b48e2e82c585bdc6b774b34f9ec90175e77e27e8cce4a911152",
+          "delta_added": 40,
+          "delta_removed": 0,
+          "drand_randomness": "82f3e9c695dc6b8d1b11818d5701919e286de8d47f7c3eb3100c485f79e57828",
+          "drand_round": 4918201,
+          "seq": 0,
+          "ts_utc": "2026-12-23T08:10:00Z"
+        },
+        {
+          "chain_hash": "c642b141b1dcbc7e9e1f1333fcbfae3bd82444061b9a7af130f9e37585a359a2",
+          "delta_added": 15,
+          "delta_removed": 4,
+          "drand_randomness": "db77fd01af957221a4989b64b3770a83a3c56068405b9f0e9408feae57fd17e4",
+          "drand_round": 4918205,
+          "seq": 1,
+          "ts_utc": "2026-12-23T09:14:22Z"
+        }
+      ],
+      "elapsed_secs": 3862,
+      "sealed_utc": "2026-12-23T09:14:22Z",
+      "started_utc": "2026-12-23T08:10:00Z"
+    },
+    "signature": {
+      "alg": "Ed25519",
+      "sig_b64": "5vvW9qirfMLZSaDNaiasrvOf749tNO445yAWaXsbehpZN43TYCtsFUFiBXOSSvlSPgWjDo0hqQSro6+zRp2YBA==",
+      "signed_preimage_version": "Holograph-Sign-v1"
+    },
+    "spec": "holograph-proof-v1"
+  }
+}

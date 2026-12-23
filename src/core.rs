@@ -1,3 +1,4 @@
+use crate::norm;
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use chrono::Utc;
@@ -94,7 +95,12 @@ pub struct ProofSignature {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProofContent {
+    pub norm_version: String,
     pub raw_sha256: String,
+    pub canonical_sha256: String,
+    pub merkle_root: String,
+    pub block_count: usize,
+    pub block_hashes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -570,20 +576,6 @@ pub fn verify_rfc3161_token(tsa_b64: &str, expected_digest_32: &[u8]) -> Result<
     })
 }
 
-pub fn signing_preimage_phase1(
-    raw_sha256: &str,
-    chain_hash: &str,
-    drand_first: Option<u64>,
-    drand_last: Option<u64>,
-    sealed_utc: &str,
-) -> String {
-    let df = drand_first.map(|r| r.to_string()).unwrap_or_else(|| "none".to_string());
-    let dl = drand_last.map(|r| r.to_string()).unwrap_or_else(|| "none".to_string());
-    format!(
-        "holograph-sign-v1\nraw={raw_sha256}\nchain={chain_hash}\ndrand_first={df}\ndrand_last={dl}\nsealed={sealed_utc}"
-    )
-}
-
 pub fn seal_file(
     repo: &Path,
     rel_path: &str,
@@ -592,7 +584,9 @@ pub fn seal_file(
     tsa_url: Option<&str>,
 ) -> Result<HolographProof> {
     let raw = fs::read(repo.join(rel_path))?;
+    let text_utf8 = String::from_utf8_lossy(&raw).to_string();
     let raw_sha256 = hex::encode(Sha256::digest(&raw));
+    let digest = norm::digest_markdown(&text_utf8);
 
     // Ensure current file state is captured as the final checkpoint
     record_checkpoint(repo, rel_path, None, None)?;
@@ -607,8 +601,8 @@ pub fn seal_file(
     // Optional RFC 3161 TSA anchor on final chain_hash
     if let Some(url) = tsa_url {
         let final_hash = chain.last().unwrap().1.chain_hash.clone();
-        let digest = Sha256::digest(final_hash.as_bytes());
-        let tsr_b64 = fetch_rfc3161_timestamp(&digest, url)?;
+        let d = Sha256::digest(final_hash.as_bytes());
+        let tsr_b64 = fetch_rfc3161_timestamp(&d, url)?;
         if let Some(last) = chain.last_mut() {
             last.1.rfc3161_tsr_b64 = Some(tsr_b64);
         }
@@ -647,8 +641,12 @@ pub fn seal_file(
         });
     }
 
-    let preimage = signing_preimage_phase1(
+    let block_count = digest.block_hashes.len();
+    let preimage = norm::signing_preimage(
         &raw_sha256,
+        &digest.canonical_sha256,
+        &digest.merkle_root,
+        block_count,
         &last_cp.chain_hash,
         drand_first,
         drand_last,
@@ -668,7 +666,12 @@ pub fn seal_file(
             pubkey_ed25519: B64.encode(pk_bytes),
         },
         content: ProofContent {
+            norm_version: norm::NORM_VERSION.to_string(),
             raw_sha256: raw_sha256.clone(),
+            canonical_sha256: digest.canonical_sha256,
+            merkle_root: digest.merkle_root,
+            block_count,
+            block_hashes: digest.block_hashes,
         },
         process: ProofProcess {
             started_utc,
@@ -678,7 +681,7 @@ pub fn seal_file(
         },
         signature: ProofSignature {
             alg: "Ed25519".to_string(),
-            signed_preimage_version: "Holograph-Sign-v1".to_string(),
+            signed_preimage_version: norm::SIGN_PREIMAGE_VERSION.to_string(),
             sig_b64: sig_b64.clone(),
         },
     };
@@ -726,6 +729,21 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         .map_err(|_| anyhow!("invalid Ed25519 signature length"))?;
     let sig = Signature::from_bytes(&sig_arr);
 
+    // Recompute RFC 6962 Merkle root from declared block_hashes
+    let mut leaves: Vec<[u8; 32]> = Vec::with_capacity(proof.content.block_hashes.len());
+    let mut hashes_well_formed = proof.content.block_count == proof.content.block_hashes.len();
+    for h_hex in &proof.content.block_hashes {
+        match hex::decode(h_hex)
+            .ok()
+            .and_then(|b| <[u8; 32]>::try_from(b).ok())
+        {
+            Some(arr) => leaves.push(arr),
+            None => hashes_well_formed = false,
+        }
+    }
+    let recomputed_merkle = hex::encode(norm::merkle_tree_hash(&leaves));
+    let merkle_ok = hashes_well_formed && recomputed_merkle == proof.content.merkle_root;
+
     let last_chain = proof
         .process
         .checkpoints
@@ -736,8 +754,12 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
     let mut drand_last: Option<u64> = None;
     let mut drand_monotonic = true;
     let mut tsa_ok = true;
+    let mut tsa_times: Vec<String> = Vec::new();
+    let mut anchored_checkpoints = 0usize;
     for cp in &proof.process.checkpoints {
+        let mut has_anchor = false;
         if let Some(r) = cp.drand_round {
+            has_anchor = true;
             if let Some(prev) = drand_last {
                 if r < prev {
                     drand_monotonic = false;
@@ -749,35 +771,101 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
             drand_last = Some(r);
         }
         if let Some(tsr) = &cp.rfc3161_tsr_b64 {
+            has_anchor = true;
             let h = Sha256::digest(cp.chain_hash.as_bytes());
-            if !verify_rfc3161_token(tsr, &h).map(|r| r.valid).unwrap_or(false) {
-                tsa_ok = false;
+            match verify_rfc3161_token(tsr, &h) {
+                Ok(r) if r.valid => {
+                    if let Some(gt) = r.gen_time {
+                        tsa_times.push(gt);
+                    }
+                }
+                _ => tsa_ok = false,
             }
+        }
+        if has_anchor {
+            anchored_checkpoints += 1;
         }
     }
 
-    let preimage = signing_preimage_phase1(
+    let preimage = norm::signing_preimage(
         &proof.content.raw_sha256,
+        &proof.content.canonical_sha256,
+        &proof.content.merkle_root,
+        proof.content.block_count,
         last_chain,
         drand_first,
         drand_last,
         &proof.process.sealed_utc,
     );
     let sig_ok = vk.verify(preimage.as_bytes(), &sig).is_ok();
-    let raw_ok = match text_bytes {
-        Some(b) => hex::encode(Sha256::digest(b)) == proof.content.raw_sha256,
-        None => true,
+
+    let (match_level, raw_ok, canonical_ok, matched_blocks, total_blocks) = match text_bytes {
+        Some(b) => {
+            let raw_ok = hex::encode(Sha256::digest(b)) == proof.content.raw_sha256;
+            let text_str = String::from_utf8_lossy(b);
+            let doc_digest = norm::digest_markdown(&text_str);
+            let canonical_ok = doc_digest.canonical_sha256 == proof.content.canonical_sha256;
+            let doc_set: HashSet<&str> = doc_digest.block_hashes.iter().map(String::as_str).collect();
+            let matched = proof
+                .content
+                .block_hashes
+                .iter()
+                .filter(|h| doc_set.contains(h.as_str()))
+                .count();
+            let total = proof.content.block_count;
+            let level = if raw_ok {
+                "exact"
+            } else if canonical_ok {
+                "canonical"
+            } else if matched > 0 {
+                "partial"
+            } else {
+                "mismatch"
+            };
+            (level, raw_ok, canonical_ok, matched, total)
+        }
+        None => ("proof_only", true, true, proof.content.block_count, proof.content.block_count),
+    };
+
+    let content_ok = matches!(match_level, "exact" | "canonical" | "proof_only");
+    let total_checkpoints = proof.process.checkpoints.len();
+    let has_offline_gap = anchored_checkpoints > 0 && anchored_checkpoints < total_checkpoints;
+    let anchored_span_secs = match (tsa_times.first(), tsa_times.last()) {
+        (Some(a), Some(b)) if a != b => {
+            let pa = chrono::DateTime::parse_from_rfc3339(a).ok();
+            let pb = chrono::DateTime::parse_from_rfc3339(b).ok();
+            match (pa, pb) {
+                (Some(ta), Some(tb)) => Some((tb - ta).num_seconds().max(0)),
+                _ => None,
+            }
+        }
+        _ => None,
     };
 
     Ok(serde_json::json!({
         "has_proof": true,
-        "verified": sig_ok && raw_ok && pubkey_id_ok && drand_monotonic && tsa_ok,
+        "verified": sig_ok && merkle_ok && content_ok && pubkey_id_ok && drand_monotonic && tsa_ok,
+        "match_level": match_level,
         "sig_ok": sig_ok,
+        "merkle_ok": merkle_ok,
         "raw_ok": raw_ok,
+        "canonical_ok": canonical_ok,
+        "matched_blocks": matched_blocks,
+        "total_blocks": total_blocks,
         "pubkey_id_ok": pubkey_id_ok,
         "computed_pubkey_id": computed_id,
         "drand_monotonic": drand_monotonic,
+        "drand_first": drand_first,
+        "drand_last": drand_last,
         "tsa_ok": tsa_ok,
+        "tsa_times": tsa_times,
+        "time_summary": {
+            "elapsed_secs": proof.process.elapsed_secs,
+            "anchored_checkpoints": anchored_checkpoints,
+            "total_checkpoints": total_checkpoints,
+            "anchored_span_secs": anchored_span_secs,
+            "has_offline_gap": has_offline_gap,
+        },
         "proof": proof,
     }))
 }

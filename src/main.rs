@@ -1,4 +1,5 @@
 mod core;
+mod norm;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
