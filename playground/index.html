@@ -211,6 +211,7 @@
       <div class="bar">
         <span class="bar-title">1. Author Draft</span>
         <div class="controls">
+          <button id="clearDraftBtn">Clear</button>
           <a id="exportBtn" class="btn" style="display:none" download="playground.proof.md">Export .proof.md</a>
           <button id="sealBtn" class="primary">Seal</button>
         </div>
@@ -264,6 +265,7 @@ Edit a single word in the published copy below to see Partial Match pinpoint the
     const Core = window.HolographCore;
     const draftEl = document.getElementById("draft");
     const pubArticleEl = document.getElementById("pubArticle");
+    const clearDraftBtn = document.getElementById("clearDraftBtn");
     const sealBtn = document.getElementById("sealBtn");
     const exportBtn = document.getElementById("exportBtn");
     const resetPubBtn = document.getElementById("resetPubBtn");
@@ -312,19 +314,23 @@ Edit a single word in the published copy below to see Partial Match pinpoint the
     async function recordCheckpoint() {
       const text = draftEl.value;
       const curLen = text.length;
-      const added = Math.max(0, curLen - lastLen);
-      const removed = Math.max(0, lastLen - curLen);
+      const textHash = await Core.sha256Hex(text);
+      if (checkpoints.length && checkpoints[checkpoints.length - 1].text_hash === textHash) {
+        return;
+      }
+      const added = checkpoints.length === 0 ? curLen : Math.max(0, curLen - lastLen);
+      const removed = checkpoints.length === 0 ? 0 : Math.max(0, lastLen - curLen);
       lastLen = curLen;
 
       const prevHash = checkpoints.length ? checkpoints[checkpoints.length - 1].chain_hash : "genesis";
-      const textHash = await Core.sha256Hex(text);
       const tsMs = Date.now();
       const chainHash = await Core.sha256Hex(`${prevHash}\n${textHash}\n${tsMs}\n`);
       checkpoints.push({
         seq: checkpoints.length,
         chain_hash: chainHash,
+        text_hash: textHash,
         ts_utc: new Date(tsMs).toISOString().replace(/\.\d+Z$/, "Z"),
-        delta_added: checkpoints.length === 0 ? curLen : added,
+        delta_added: added,
         delta_removed: removed
       });
       cpCountEl.textContent = `${checkpoints.length} checkpoint${checkpoints.length === 1 ? "" : "s"}`;
@@ -407,7 +413,7 @@ Edit a single word in the published copy below to see Partial Match pinpoint the
             started_utc: startedUtc,
             sealed_utc: sealedUtc,
             elapsed_secs: elapsedSecs,
-            checkpoints: checkpoints.slice()
+            checkpoints: checkpoints.map(({ text_hash, ...cp }) => cp)
           },
           signature: {
             alg: "Ed25519",
@@ -433,6 +439,16 @@ Edit a single word in the published copy below to see Partial Match pinpoint the
       updateLiveMerkle();
       clearTimeout(pauseTimer);
       pauseTimer = setTimeout(recordCheckpoint, 900);
+    });
+    clearDraftBtn.addEventListener("click", () => {
+      clearTimeout(pauseTimer);
+      draftEl.value = "";
+      checkpoints = [];
+      lastLen = 0;
+      cpCountEl.textContent = "0 checkpoints";
+      Core.drawCheckpointSeismograph(seismoCanvas, document.documentElement, checkpoints);
+      updateLiveMerkle();
+      draftEl.focus();
     });
     pubArticleEl.addEventListener("input", verifyPublishedPane);
     sealBtn.addEventListener("click", sealDraft);

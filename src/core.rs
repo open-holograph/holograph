@@ -1104,28 +1104,57 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         }
         _ => None,
     };
-    let time_label = if anchored_checkpoints == 0 {
-        format!("Offline Seal ({}s elapsed)", proof.process.elapsed_secs)
-    } else if let Some(span) = anchored_span_secs {
-        let mins = (span / 60).max(1);
-        if has_offline_gap {
-            format!(
-                "UTC Sandwich ({}m anchored, {}s total elapsed; offline gap present)",
-                mins, proof.process.elapsed_secs
-            )
+    let elapsed = proof.process.elapsed_secs.max(0);
+    let single_shot =
+        total_checkpoints <= 1 || (total_checkpoints <= 2 && elapsed < 10 && anchored_checkpoints == 0);
+    let total_added: usize = proof
+        .process
+        .checkpoints
+        .iter()
+        .map(|c| c.delta_added.unwrap_or(0))
+        .sum();
+    let max_later_add: usize = proof
+        .process
+        .checkpoints
+        .iter()
+        .skip(1)
+        .map(|c| c.delta_added.unwrap_or(0))
+        .max()
+        .unwrap_or(0);
+    let bulk_insert = !single_shot && total_added >= 200 && max_later_add * 10 > total_added * 6;
+
+    let fmt_span = |s: i64| -> String {
+        if s >= 3600 {
+            format!("{}h {}m", s / 3600, (s % 3600) / 60)
+        } else if s >= 60 {
+            format!("{}m", s / 60)
         } else {
-            format!("UTC Sandwich ({}m elapsed)", mins)
+            format!("{}s", s)
         }
+    };
+
+    let time_label = if single_shot {
+        format!("Single-shot · {}", fmt_span(elapsed))
+    } else if anchored_checkpoints == 0 {
+        format!(
+            "Offline · {} ({} saves{})",
+            fmt_span(elapsed),
+            total_checkpoints,
+            if bulk_insert { ", bulk insert" } else { "" }
+        )
     } else {
-        let mins = (proof.process.elapsed_secs / 60).max(0);
+        let mut notes = vec![format!("{} saves", total_checkpoints)];
         if has_offline_gap {
-            format!(
-                "UTC Sandwich ({}m elapsed, {}/{} anchored; offline gap present)",
-                mins, anchored_checkpoints, total_checkpoints
-            )
-        } else {
-            format!("UTC Sandwich ({}m elapsed)", mins)
+            notes.push("offline gap".to_string());
         }
+        if bulk_insert {
+            notes.push("bulk insert".to_string());
+        }
+        format!(
+            "UTC Sandwich · {} ({})",
+            fmt_span(anchored_span_secs.unwrap_or(elapsed)),
+            notes.join(", ")
+        )
     };
 
     Ok(serde_json::json!({
@@ -1148,6 +1177,8 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         "time_summary": {
             "label": time_label,
             "elapsed_secs": proof.process.elapsed_secs,
+            "single_shot": single_shot,
+            "bulk_insert": bulk_insert,
             "anchored_checkpoints": anchored_checkpoints,
             "total_checkpoints": total_checkpoints,
             "anchored_span_secs": anchored_span_secs,

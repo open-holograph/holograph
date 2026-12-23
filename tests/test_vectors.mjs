@@ -124,7 +124,17 @@ if (fs.existsSync(goldenPath)) {
   assert.equal(exactRes.ok, true);
   assert.equal(exactRes.content_pill, "Exact Bytes");
   assert.equal(exactRes.identity_pill, "Ed25519 Author Key");
-  assert.ok(exactRes.time_pill.startsWith("UTC Sandwich"), exactRes.time_pill);
+  assert.ok(exactRes.time_pill.startsWith("UTC Sandwich · 1h 4m"), exactRes.time_pill);
+
+  // Verify single-shot copy-paste seal is surfaced honestly as Single-shot
+  const singleShotProof = structuredClone(golden.signed_proof);
+  singleShotProof.process.elapsed_secs = 0;
+  singleShotProof.process.checkpoints = [
+    { seq: 0, chain_hash: golden.signed_proof.process.checkpoints[1].chain_hash, delta_added: 500, delta_removed: 0 }
+  ];
+  const ssRes = await Core.verifyDocument(singleShotProof, { rawText: vectors.cases[0].markdown });
+  assert.equal(ssRes.single_shot, true);
+  assert.equal(ssRes.time_pill, "Single-shot · 0s");
 
   const canonRes = await Core.verifyDocument(golden.signed_proof, {
     domRoot: parseHtmlToDom(vectors.cases[0].html)
