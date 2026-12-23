@@ -30,4 +30,4 @@ else
 fi
 
 echo "Installed git-holograph to $DEST"
-echo "Run: git holograph serve"
+echo "Run: git holograph watch essay.md"

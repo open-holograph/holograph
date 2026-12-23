@@ -1,24 +1,19 @@
 [package]
 name = "git-holograph"
-version = "0.4.0"
+version = "1.0.0-alpha.1"
 edition = "2021"
 license = "MIT"
-description = "Local software & hardware verification of written text via git (ECDSA-P256 + ML-DSA-65)"
+description = "Lean voluntary proof-of-composition colophon for human-authored prose (Ed25519 + Git + drand/RFC 3161)"
 
 [dependencies]
 anyhow = "1"
-axum = { version = "0.7", features = ["ws"] }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
-fips204 = "0.4"
-flate2 = "1"
-futures = "0.3"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"
-open = "5"
-p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
-rand_core = { version = "0.6", features = ["getrandom"] }
+rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
