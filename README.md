@@ -51,6 +51,7 @@ git holograph verify essay.proof.md --check-domain       # verify commit (HEAD) 
 **SSH key reuse:** Reusing an Ed25519 SSH key is cryptographically safe because every `Holograph-Sign-v1` signature is strictly domain-separated with the `holograph-sign-v1\n` prefix and cannot be replayed as an SSH login handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; if `~/.ssh/id_ed25519` is passphrase-protected, either run plain `git holograph init` for a dedicated repo key or pass `--ssh ~/.ssh/holograph_ed25519`.
 
 **Additional commands:**
+- `git holograph badge [HEAD | essay.proof.md] [--theme dark]` renders a static monochrome SVG colophon card (cadence seismograph + verification pills) that works in GitHub READMEs, Substack, Medium, and social posts with zero JavaScript.
 - `git holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline in your terminal.
 - `git holograph push [origin] [--set-url git@github.com:user/repo.git]` pushes your branch and `refs/compose-sealed/*`. On GitHub, it prints a browsable drafting-graph URL, a CORS-enabled `raw.githubusercontent.com/.../proof.json` link, and a shareable `sav.phd/verify/#proof=...` link.
 - `git holograph hook install` installs `prepare-commit-msg` and `post-commit` hooks so normal `git commit` auto-seals watched `.md` files (`git holograph hook uninstall` removes them).

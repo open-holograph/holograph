@@ -78,6 +78,15 @@ enum Commands {
         #[arg(default_value = "HEAD")]
         commit: String,
     },
+    /// Render a static monochrome SVG colophon card (for Substack, Medium, GitHub READMEs)
+    Badge {
+        /// Git commit ref (e.g. HEAD) or path to a .proof.md / .json file
+        #[arg(default_value = "HEAD")]
+        target: String,
+        /// Color theme: light (default) or dark
+        #[arg(long, default_value = "light")]
+        theme: String,
+    },
     /// Export author Ed25519 public key bundle JSON
     Pubkey {
         #[arg(long)]
@@ -399,6 +408,17 @@ async fn main() -> Result<()> {
         }
         Commands::Export { commit } => {
             print!("{}", core::export_proof_md(&cwd, &commit)?);
+        }
+        Commands::Badge { target, theme } => {
+            let target_path = PathBuf::from(&target);
+            let dark = theme.eq_ignore_ascii_case("dark");
+            let svg = if target_path.is_file() {
+                let content = std::fs::read_to_string(&target_path)?;
+                core::render_badge_svg_from_file(&content, dark)?
+            } else {
+                core::render_badge_svg_from_commit(&cwd, &target, dark)?
+            };
+            print!("{svg}");
         }
         Commands::Pubkey { author } => {
             let name = author.unwrap_or_else(|| core::default_author(&cwd));

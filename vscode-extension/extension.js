@@ -447,8 +447,9 @@ function buildWebviewHtml() {
             '<button class="primary" data-act="seal"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Sealing...' : 'Seal Draft') + '</button>' +
             '<div class="row">' +
               '<button data-act="export"' + (st.busy ? ' disabled' : '') + '>Export .proof.md</button>' +
-              '<button data-act="push"' + (st.busy ? ' disabled' : '') + '>Push to GitHub</button>' +
+              '<button data-act="exportBadge"' + (st.busy ? ' disabled' : '') + '>Export SVG Card</button>' +
             '</div>' +
+            '<button data-act="push"' + (st.busy ? ' disabled' : '') + '>Push to GitHub</button>' +
             pushLinks +
           '</div>' +
           (st.notice ? '<div class="notice ' + (st.noticeErr ? 'err' : '') + '">' + esc(st.notice) + '</div>' : '') +
@@ -865,6 +866,30 @@ function createExtension(vscode) {
     }
   }
 
+  async function cmdExportBadge() {
+    const ctx = activeContext();
+    if (!ctx) {
+      vscode.window.showErrorMessage("Open a file inside a Git repository first.");
+      return;
+    }
+    try {
+      const target = ctx.filePath.toLowerCase().endsWith(".proof.md") ? ctx.filePath : "HEAD";
+      const { stdout } = await runHolograph(["badge", target], ctx.repoRoot);
+      const base = ctx.filePath.replace(/(\.proof)?\.(md|markdown|qmd)$/i, "");
+      const outPath = `${base}.holograph.svg`;
+      fs.writeFileSync(outPath, stdout, "utf8");
+      setNotice(`Exported ${path.basename(outPath)}`, false);
+      const doc = await vscode.workspace.openTextDocument(outPath);
+      await vscode.window.showTextDocument(doc, { preview: false });
+      vscode.window.showInformationMessage(`Exported ${path.basename(outPath)}`);
+      await refreshStatusBar();
+    } catch (e) {
+      setNotice(`Badge export failed: ${e.message}`, true);
+      vscode.window.showErrorMessage(`Badge export failed: ${e.message}`);
+      await refreshStatusBar();
+    }
+  }
+
   async function cmdPush() {
     const ctx = activeContext();
     if (!ctx) {
@@ -986,6 +1011,7 @@ function createExtension(vscode) {
           case "initSsh": await initRepoFlow(true); break;
           case "seal": await cmdSeal(); break;
           case "export": await cmdExport(false); break;
+          case "exportBadge": await cmdExportBadge(); break;
           case "push": await cmdPush(); break;
           case "verify": await cmdVerify(); break;
           case "hooks": await cmdInstallHooks(); break;
@@ -1020,6 +1046,7 @@ function createExtension(vscode) {
       "gitHolograph.log": cmdLog,
       "gitHolograph.push": cmdPush,
       "gitHolograph.export": cmdExport,
+      "gitHolograph.exportBadge": cmdExportBadge,
       "gitHolograph.verify": cmdVerify,
       "gitHolograph.installHooks": cmdInstallHooks
     }

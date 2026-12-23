@@ -2009,6 +2009,155 @@ pub fn hook_post_commit(repo: &Path) -> Result<()> {
     Ok(())
 }
 
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+pub fn render_badge_svg(res: &Value, dark: bool) -> Result<String> {
+    if res["has_proof"] != Value::Bool(true) {
+        bail!("no holograph-proof-v1 block found");
+    }
+    let proof: HolographProof = serde_json::from_value(res["proof"].clone())?;
+    let verified = res["verified"] == Value::Bool(true);
+    let match_level = res["match_level"].as_str().unwrap_or("proof_only");
+    let content_pill = if !verified {
+        "Verification Failed"
+    } else {
+        match match_level {
+            "exact" => "Exact Bytes",
+            "canonical" => "Canonical Match",
+            "partial" => "Partial Match",
+            _ => "Verified Proof",
+        }
+    };
+    let time_pill = res["time_summary"]["label"]
+        .as_str()
+        .unwrap_or("Offline Seal");
+    let identity_pill = if let Some(dom) = proof.author.domain.as_deref().filter(|d| !d.is_empty()) {
+        dom.to_string()
+    } else {
+        "Ed25519 Key".to_string()
+    };
+
+    let (bg, surface, border, ink, muted) = if dark {
+        ("#111111", "#181818", "#333333", "#eeeeee", "#888888")
+    } else {
+        ("#f5f5f5", "#ffffff", "#d4d4d4", "#111111", "#666666")
+    };
+
+    let short_id = res["computed_pubkey_id"]
+        .as_str()
+        .unwrap_or(&proof.author.pubkey_id)
+        .trim_start_matches("sha256:");
+    let short_id = &short_id[..short_id.len().min(16)];
+    let cps = &proof.process.checkpoints;
+    let drand_first = res["drand_first"].as_u64();
+    let drand_last = res["drand_last"].as_u64();
+    let drand_str = match (drand_first, drand_last) {
+        (Some(a), Some(b)) if b != a => format!("drand#{a}..{b} · "),
+        (Some(a), _) => format!("drand#{a} · "),
+        _ => String::new(),
+    };
+
+    // Build cadence seismograph bars (x: 16..504, y: 46..92, baseline y=88)
+    let plot_x: f64 = 16.0;
+    let plot_w: f64 = 488.0;
+    let base_y: f64 = 88.0;
+    let max_h: f64 = 32.0;
+    let mut bars_svg = String::new();
+    bars_svg.push_str(&format!(
+        r#"  <rect x="16" y="46" width="488" height="48" fill="{bg}" stroke="{border}" stroke-width="1"/>"#
+    ));
+    bars_svg.push('\n');
+    bars_svg.push_str(&format!(
+        r#"  <line x1="22" y1="88" x2="498" y2="88" stroke="{border}" stroke-width="1"/>"#
+    ));
+    bars_svg.push('\n');
+
+    if !cps.is_empty() {
+        let view_start = cps.len().saturating_sub(48);
+        let slice = &cps[view_start..];
+        let deltas: Vec<usize> = slice
+            .iter()
+            .map(|c| (c.delta_added.unwrap_or(0) + c.delta_removed.unwrap_or(0)).max(1))
+            .collect();
+        let max_d = deltas.iter().copied().max().unwrap_or(1).max(1) as f64;
+        let inner_x = plot_x + 8.0;
+        let inner_w = plot_w - 16.0;
+        let slot = inner_w / (slice.len() as f64);
+        let bar_w = (slot * 0.65).clamp(3.0, 12.0);
+
+        for (i, cp) in slice.iter().enumerate() {
+            let h = ((deltas[i] as f64 / max_d) * max_h).max(4.0);
+            let x = inner_x + (i as f64) * slot + (slot - bar_w) / 2.0;
+            let y = base_y - h;
+            let anchored = cp.drand_round.is_some() || cp.rfc3161_tsr_b64.is_some();
+            let opacity = if anchored { "1" } else { "0.8" };
+            bars_svg.push_str(&format!(
+                r#"  <rect x="{x:.1}" y="{y:.1}" width="{bar_w:.1}" height="{h:.1}" fill="{ink}" opacity="{opacity}"/>"#
+            ));
+            bars_svg.push('\n');
+            if anchored {
+                let px = x + bar_w / 2.0 - 1.5;
+                let py = (y - 6.0).max(49.0);
+                bars_svg.push_str(&format!(
+                    r#"  <rect x="{px:.1}" y="{py:.1}" width="3" height="3" fill="{ink}"/>"#
+                ));
+                bars_svg.push('\n');
+            }
+        }
+    }
+
+    let save_unit = if cps.len() == 1 { "save" } else { "saves" };
+    let para_unit = if proof.content.block_count == 1 { "paragraph" } else { "paragraphs" };
+    let left_meta = format!(
+        "{} · {} · {} {} · {} {}",
+        proof.author.name,
+        short_id,
+        cps.len(),
+        save_unit,
+        proof.content.block_count,
+        para_unit
+    );
+    let right_meta = format!("{}{}", drand_str, proof.process.sealed_utc);
+    let top_summary = format!("{}  ·  {}  ·  {}", content_pill, time_pill, identity_pill);
+
+    Ok(format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="520" height="128" viewBox="0 0 520 128" role="img" aria-label="Holograph colophon for {author}">
+  <rect x="0.5" y="0.5" width="519" height="127" fill="{surface}" stroke="{border}" stroke-width="1"/>
+  <rect x="16" y="18" width="8" height="8" fill="{ink}"/>
+  <text x="32" y="26" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="{ink}">{top_summary}</text>
+  <text x="504" y="26" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="{muted}">holograph-proof-v1</text>
+{bars_svg}  <text x="16" y="114" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="10.5" fill="{muted}">{left_meta}</text>
+  <text x="504" y="114" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="{muted}">{right_meta}</text>
+</svg>
+"#,
+        author = xml_escape(&proof.author.name),
+        top_summary = xml_escape(&top_summary),
+        left_meta = xml_escape(&left_meta),
+        right_meta = xml_escape(&right_meta),
+    ))
+}
+
+pub fn render_badge_svg_from_commit(repo: &Path, commit_ref: &str, dark: bool) -> Result<String> {
+    let res = verify_commit(repo, commit_ref)?;
+    render_badge_svg(&res, dark)
+}
+
+pub fn render_badge_svg_from_file(content: &str, dark: bool) -> Result<String> {
+    let res = if content.trim_start().starts_with('{') {
+        let proof: HolographProof = serde_json::from_str(content)?;
+        verify_proof_struct(&proof, None)?
+    } else {
+        verify_proof_md_content(content)?
+    };
+    render_badge_svg(&res, dark)
+}
+
 pub fn verify_proof_md_content(content: &str) -> Result<Value> {
     let lf_marker = format!("\n\n---\n<!-- {SPEC_VERSION}\n");
     let crlf_marker = format!("\r\n\r\n---\r\n<!-- {SPEC_VERSION}\r\n");
@@ -2373,6 +2522,15 @@ mod tests {
         assert_eq!(proof.process.checkpoints.len(), 1);
         let v = verify_commit(&dir, "HEAD").unwrap();
         assert_eq!(v["verified"], Value::Bool(true));
+
+        // Verify static SVG colophon card renders cleanly in light and dark modes
+        let svg_light = render_badge_svg_from_commit(&dir, "HEAD", false).unwrap();
+        assert!(svg_light.starts_with("<svg "));
+        assert!(svg_light.contains("Exact Bytes"));
+        assert!(svg_light.contains("holograph-proof-v1"));
+        assert!(svg_light.contains("1 save"));
+        let svg_dark = render_badge_svg_from_commit(&dir, "HEAD", true).unwrap();
+        assert!(svg_dark.contains("#111111"));
 
         let _ = fs::remove_dir_all(&dir);
     }

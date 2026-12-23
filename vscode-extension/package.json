@@ -2,7 +2,7 @@
   "name": "git-holograph",
   "displayName": "Git Holograph",
   "description": "One-click proof-of-composition for Markdown in VS Code. Live cadence seismograph sidebar, automatic background checkpoints in Git, and Ed25519 sealing.",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "publisher": "TomSavage",
   "license": "MIT",
   "icon": "icon.png",
@@ -79,6 +79,10 @@
       {
         "command": "gitHolograph.export",
         "title": "Git Holograph: Export .proof.md"
+      },
+      {
+        "command": "gitHolograph.exportBadge",
+        "title": "Git Holograph: Export Colophon Badge (.svg)"
       },
       {
         "command": "gitHolograph.verify",

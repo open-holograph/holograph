@@ -145,10 +145,15 @@ assert.equal(ext.getLastState().sealed, true);
 assert.equal(ext.getLastState().checkpoints.length, 3);
 assert.equal(ext.statusBar.text, "$(pass-filled) Holograph: Sealed (3)");
 
-// 5. Export .proof.md
+// 5. Export .proof.md and static monochrome SVG colophon card
 await ext.commands["gitHolograph.export"]();
 const proofPath = path.join(repoDir, "essay.proof.md");
 assert.ok(fs.existsSync(proofPath), "essay.proof.md should be exported");
+
+await ext.commands["gitHolograph.exportBadge"]();
+const badgePath = path.join(repoDir, "essay.holograph.svg");
+assert.ok(fs.existsSync(badgePath), "essay.holograph.svg should be exported");
+assert.ok(fs.readFileSync(badgePath, "utf8").includes("<svg "), "badge should be valid SVG");
 
 // 6. Verify HEAD
 await ext.commands["gitHolograph.verify"]();
