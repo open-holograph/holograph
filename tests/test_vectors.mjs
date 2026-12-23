@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const Core = require(path.join(__dirname, "../widget/git-holograph-widget.js"));
+const Core = require(path.join(__dirname, "../widget/holograph-widget.js"));
 
 /**
  * Minimal zero-dependency HTML-to-DOM parser for Node testing of extractBlocksFromDom.

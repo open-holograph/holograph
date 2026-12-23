@@ -1,14 +1,14 @@
 #!/bin/sh
 set -eu
 
-REPO="trsav/git-holograph"
+REPO="open-holograph/holograph"
 OS=$(uname -s)
 ARCH=$(uname -m)
 
 case "$OS-$ARCH" in
-  Linux-x86_64)  ARTIFACT="git-holograph-linux-x86_64" ;;
-  Darwin-arm64)  ARTIFACT="git-holograph-macos-arm64" ;;
-  Darwin-x86_64) ARTIFACT="git-holograph-macos-x86_64" ;;
+  Linux-x86_64)  ARTIFACT="holograph-linux-x86_64" ;;
+  Darwin-arm64)  ARTIFACT="holograph-macos-arm64" ;;
+  Darwin-x86_64) ARTIFACT="holograph-macos-x86_64" ;;
   *)
     echo "Unsupported platform: $OS-$ARCH" >&2
     exit 1
@@ -16,7 +16,7 @@ case "$OS-$ARCH" in
 esac
 
 URL="https://github.com/$REPO/releases/latest/download/$ARTIFACT"
-DEST="/usr/local/bin/git-holograph"
+DEST="/usr/local/bin/holograph"
 
 echo "Downloading $ARTIFACT..."
 TMP=$(mktemp)
@@ -29,5 +29,5 @@ else
   sudo mv "$TMP" "$DEST"
 fi
 
-echo "Installed git-holograph to $DEST"
-echo "Run: git holograph watch essay.md"
+echo "Installed holograph to $DEST"
+echo "Run: holograph watch essay.md"

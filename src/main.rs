@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
-    name = "git-holograph",
-    about = "Lean voluntary proof-of-composition colophon for human-authored prose"
+    name = "holograph",
+    about = "Open voluntary proof-of-composition colophon for human-authored prose"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -19,7 +19,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Initialize git-holograph Ed25519 keys in the current repository
+    /// Initialize holograph Ed25519 keys in the current repository
     Init {
         #[arg(long)]
         author: Option<String>,
@@ -136,7 +136,7 @@ enum HookAction {
         #[arg(long, default_value_t = false)]
         force: bool,
     },
-    /// Remove git-holograph managed hooks from .git/hooks/
+    /// Remove holograph managed hooks from .git/hooks/
     Uninstall,
 }
 
@@ -178,7 +178,7 @@ async fn main() -> Result<()> {
             let email = core::default_email(&cwd);
             core::init_repo(&cwd, &name, &email)?;
             println!(
-                "git-holograph watching {} (non-blocking local recording{}; Ctrl+C to stop)",
+                "holograph watching {} (non-blocking local recording{}; Ctrl+C to stop)",
                 file,
                 if anchor_secs > 0 {
                     format!(", async drand/RFC 3161 anchor every {}s", anchor_secs)
@@ -450,11 +450,11 @@ async fn main() -> Result<()> {
         Commands::Hook { action } => match action {
             HookAction::Install { force } => {
                 core::install_hooks(&cwd, force)?;
-                println!("Installed git-holograph hooks (prepare-commit-msg, post-commit).");
+                println!("Installed holograph hooks (prepare-commit-msg, post-commit).");
             }
             HookAction::Uninstall => {
                 core::uninstall_hooks(&cwd)?;
-                println!("Removed git-holograph hooks.");
+                println!("Removed holograph hooks.");
             }
         },
         Commands::HookPrepare { msg_file, source } => {

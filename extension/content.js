@@ -8,9 +8,9 @@
     const linkEl = document.querySelector('link[rel="holograph-proof"][href]');
     if (linkEl) return { kind: "url", href: linkEl.href };
 
-    const hostEl = document.querySelector("[data-git-holograph]");
+    const hostEl = document.querySelector("[data-holograph], [data-git-holograph]");
     if (hostEl) {
-      const src = hostEl.getAttribute("data-git-holograph");
+      const src = hostEl.getAttribute("data-holograph") || hostEl.getAttribute("data-git-holograph");
       if (src) return { kind: "url", href: new URL(src, location.href).href };
     }
 

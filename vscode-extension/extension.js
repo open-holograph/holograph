@@ -67,7 +67,7 @@ function readIdentitySummary(repoRoot) {
     }
   } catch {}
   const hooksInstalled = fs.existsSync(path.join(gitDir, "hooks", "prepare-commit-msg")) &&
-    fs.readFileSync(path.join(gitDir, "hooks", "prepare-commit-msg"), "utf8").includes("git-holograph-managed-hook");
+    (fs.readFileSync(path.join(gitDir, "hooks", "prepare-commit-msg"), "utf8").includes("holograph-managed-hook"));
   return { domain, sshKeyPath, pubkeyId, hooksInstalled };
 }
 
@@ -106,10 +106,10 @@ function execAsync(bin, args, cwd) {
 
 function resolveBinary(configuredPath) {
   const trimmed = String(configuredPath || "").trim();
-  if (trimmed && trimmed !== "git-holograph") {
+  if (trimmed && trimmed !== "holograph") {
     return trimmed;
   }
-  const exeName = process.platform === "win32" ? "git-holograph.exe" : "git-holograph";
+  const exeName = process.platform === "win32" ? "holograph.exe" : "holograph";
   const bundled = path.join(__dirname, "bin", exeName);
   if (fs.existsSync(bundled)) {
     if (process.platform !== "win32") {
@@ -117,7 +117,7 @@ function resolveBinary(configuredPath) {
     }
     return bundled;
   }
-  return trimmed || "git-holograph";
+  return trimmed || "holograph";
 }
 
 async function loadActiveCheckpoints(repoRoot, relPath) {
@@ -487,7 +487,7 @@ function buildWebviewHtml() {
 }
 
 function createExtension(vscode) {
-  const output = vscode.window.createOutputChannel("Git Holograph");
+  const output = vscode.window.createOutputChannel("Holograph");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   const lastDrandMs = new Map();
   const saveQueues = new Map();
@@ -500,7 +500,7 @@ function createExtension(vscode) {
   let lastComputedState = { kind: "none" };
 
   function cfg() {
-    const c = vscode.workspace.getConfiguration("gitHolograph");
+    const c = vscode.workspace.getConfiguration("holograph");
     return {
       bin: resolveBinary(c.get("binaryPath", "")),
       autoCheckpointOnSave: c.get("autoCheckpointOnSave", true),
@@ -525,7 +525,7 @@ function createExtension(vscode) {
       if (e.code === "ENOENT" && !warnedMissingBin) {
         warnedMissingBin = true;
         vscode.window.showWarningMessage(
-          `git-holograph binary not found ("${bin}"). Install it or set gitHolograph.binaryPath in Settings.`
+          `holograph binary not found ("${bin}"). Install it or set holograph.binaryPath in Settings.`
         );
       }
       throw e;
@@ -571,7 +571,7 @@ function createExtension(vscode) {
     if (filePath.toLowerCase().endsWith(".proof.md")) {
       statusBar.text = "$(verified) Holograph: Verify";
       statusBar.tooltip = "Click to verify this .proof.md file";
-      statusBar.command = "gitHolograph.verify";
+      statusBar.command = "holograph.verify";
       statusBar.show();
       postState({ kind: "proof", fileName, notice: lastNotice, noticeErr: lastNoticeErr });
       return;
@@ -581,7 +581,7 @@ function createExtension(vscode) {
     if (!ctx || !ctx.initialized) {
       statusBar.text = "$(circle-outline) Holograph: Start";
       statusBar.tooltip = "Click to start recording composition checkpoints for this Markdown file";
-      statusBar.command = "gitHolograph.init";
+      statusBar.command = "holograph.init";
       statusBar.show();
       postState({
         kind: "draft",
@@ -627,16 +627,16 @@ function createExtension(vscode) {
 
     if (sealed) {
       statusBar.text = `$(pass-filled) Holograph: Sealed (${checkpoints.length})`;
-      statusBar.tooltip = `${ctx.relPath} sealed (${checkpoints.length} saves · ${anchorLabel}). Click to open Git Holograph panel.`;
+      statusBar.tooltip = `${ctx.relPath} sealed (${checkpoints.length} saves · ${anchorLabel}). Click to open Holograph panel.`;
     } else if (checkpoints.length > 0) {
       const unit = checkpoints.length === 1 ? "save" : "saves";
       statusBar.text = `$(pulse) Holograph ${spark} · ${checkpoints.length} ${unit}`;
-      statusBar.tooltip = `Recording ${ctx.relPath} (${checkpoints.length} ${unit} · ${formatDuration(spanSecs)}). Click to open Git Holograph panel.`;
+      statusBar.tooltip = `Recording ${ctx.relPath} (${checkpoints.length} ${unit} · ${formatDuration(spanSecs)}). Click to open Holograph panel.`;
     } else {
       statusBar.text = "$(pulse) Holograph: Ready";
       statusBar.tooltip = `Watching ${ctx.relPath}. Press Save to record checkpoint #0.`;
     }
-    statusBar.command = "gitHolograph.openPanel";
+    statusBar.command = "holograph.openPanel";
     statusBar.show();
 
     postState({
@@ -717,7 +717,7 @@ function createExtension(vscode) {
     await refreshStatusBar();
     try {
       const { stdout } = await runHolograph(args, folder);
-      output.appendLine("=== git holograph init ===");
+      output.appendLine("=== holograph init ===");
       output.appendLine(stdout.trim());
       // Record initial checkpoint immediately for active Markdown file so the seismograph lights up right away
       if (editor && editor.document.uri.scheme === "file" && isDraftMarkdown(editor.document.uri.fsPath)) {
@@ -732,10 +732,10 @@ function createExtension(vscode) {
         } catch {}
       }
       setNotice("Recording active. Every save updates the seismograph.", false);
-      vscode.window.showInformationMessage("Git Holograph is recording saves for this workspace.");
+      vscode.window.showInformationMessage("Holograph is recording saves for this workspace.");
     } catch (e) {
       setNotice(`Init failed: ${e.message}`, true);
-      vscode.window.showErrorMessage(`git-holograph init failed: ${e.message}`);
+      vscode.window.showErrorMessage(`holograph init failed: ${e.message}`);
     } finally {
       currentBusy = false;
       await refreshStatusBar();
@@ -744,7 +744,7 @@ function createExtension(vscode) {
 
   async function cmdInit() {
     await initRepoFlow(false);
-    try { await vscode.commands.executeCommand("gitHolograph.panel.focus"); } catch {}
+    try { await vscode.commands.executeCommand("holograph.panel.focus"); } catch {}
   }
 
   async function cmdSeal() {
@@ -811,7 +811,7 @@ function createExtension(vscode) {
           ? `Sealed with RFC 3161 UTC timestamp (${saves} saves).`
           : `Sealed offline (${saves} saves).`;
       setNotice(note, false);
-      vscode.window.showInformationMessage(`Git Holograph: ${note}`);
+      vscode.window.showInformationMessage(`Holograph: ${note}`);
     } catch (e) {
       setNotice(`Seal failed: ${e.message}`, true);
       vscode.window.showErrorMessage(`Seal failed: ${e.message}`);
@@ -919,7 +919,7 @@ function createExtension(vscode) {
       const { stdout } = await runHolograph(args, ctx.repoRoot);
       const res = JSON.parse(stdout);
       lastPushResult = res;
-      output.appendLine("=== git holograph push ===");
+      output.appendLine("=== holograph push ===");
       output.appendLine(stdout.trim());
       setNotice(`Pushed ${res.branch} + sealed proofs to ${res.remote}.`, false);
 
@@ -978,7 +978,7 @@ function createExtension(vscode) {
     try {
       const { stdout } = await runHolograph(["hook", "install"], ctx.repoRoot);
       setNotice("Auto-seal Git hooks installed.", false);
-      vscode.window.showInformationMessage(stdout.trim() || "Installed git-holograph Git hooks.");
+      vscode.window.showInformationMessage(stdout.trim() || "Installed holograph Git hooks.");
       await refreshStatusBar();
     } catch (e) {
       setNotice(`Hook install failed: ${e.message}`, true);
@@ -989,7 +989,7 @@ function createExtension(vscode) {
 
   async function cmdOpenPanel() {
     try {
-      await vscode.commands.executeCommand("gitHolograph.panel.focus");
+      await vscode.commands.executeCommand("holograph.panel.focus");
     } catch {
       await cmdLog();
     }
@@ -1040,15 +1040,15 @@ function createExtension(vscode) {
     handleSave,
     refreshStatusBar,
     commands: {
-      "gitHolograph.openPanel": cmdOpenPanel,
-      "gitHolograph.init": cmdInit,
-      "gitHolograph.seal": cmdSeal,
-      "gitHolograph.log": cmdLog,
-      "gitHolograph.push": cmdPush,
-      "gitHolograph.export": cmdExport,
-      "gitHolograph.exportBadge": cmdExportBadge,
-      "gitHolograph.verify": cmdVerify,
-      "gitHolograph.installHooks": cmdInstallHooks
+      "holograph.openPanel": cmdOpenPanel,
+      "holograph.init": cmdInit,
+      "holograph.seal": cmdSeal,
+      "holograph.log": cmdLog,
+      "holograph.push": cmdPush,
+      "holograph.export": cmdExport,
+      "holograph.exportBadge": cmdExportBadge,
+      "holograph.verify": cmdVerify,
+      "holograph.installHooks": cmdInstallHooks
     }
   };
 }
@@ -1060,7 +1060,7 @@ function activate(context) {
   context.subscriptions.push(
     ext.statusBar,
     ext.output,
-    vscode.window.registerWebviewViewProvider("gitHolograph.panel", ext.webviewProvider)
+    vscode.window.registerWebviewViewProvider("holograph.panel", ext.webviewProvider)
   );
   for (const [id, fn] of Object.entries(ext.commands)) {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));

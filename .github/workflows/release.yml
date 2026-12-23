@@ -15,13 +15,13 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-            artifact: git-holograph-linux-x86_64
+            artifact: holograph-linux-x86_64
           - os: macos-14
             target: aarch64-apple-darwin
-            artifact: git-holograph-macos-arm64
+            artifact: holograph-macos-arm64
           - os: macos-14
             target: x86_64-apple-darwin
-            artifact: git-holograph-macos-x86_64
+            artifact: holograph-macos-x86_64
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -34,7 +34,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: cargo build --release --target ${{ matrix.target }}
       - run: |
-          cp target/${{ matrix.target }}/release/git-holograph ${{ matrix.artifact }}
+          cp target/${{ matrix.target }}/release/holograph ${{ matrix.artifact }}
           chmod +x ${{ matrix.artifact }}
       - uses: softprops/action-gh-release@v2
         with:

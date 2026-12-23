@@ -10,15 +10,15 @@ const require = createRequire(import.meta.url);
 const { createExtension, resolveBinary, renderSparkline } = require("./extension.js");
 
 // 0. Verify bundled binary preference and sparkline rendering
-const exeName = process.platform === "win32" ? "git-holograph.exe" : "git-holograph";
+const exeName = process.platform === "win32" ? "holograph.exe" : "holograph";
 const bundledPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "bin", exeName);
 if (fs.existsSync(bundledPath)) {
   assert.equal(resolveBinary(""), bundledPath, "empty config should resolve bundled binary");
-  assert.equal(resolveBinary("git-holograph"), bundledPath, "default config should resolve bundled binary");
+  assert.equal(resolveBinary("holograph"), bundledPath, "default config should resolve bundled binary");
 } else {
-  assert.equal(resolveBinary(""), "git-holograph", "should fall back to PATH when bin/ is absent");
+  assert.equal(resolveBinary(""), "holograph", "should fall back to PATH when bin/ is absent");
 }
-assert.equal(resolveBinary("/custom/path/git-holograph"), "/custom/path/git-holograph", "explicit override wins");
+assert.equal(resolveBinary("/custom/path/holograph"), "/custom/path/holograph", "explicit override wins");
 assert.equal(renderSparkline([10, 50, 100]).length, 3);
 
 const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "holograph-vscode-test-"));
@@ -123,7 +123,7 @@ await ext.refreshStatusBar();
 assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Start");
 
 // 2. One-click Init (zero prompts!) initializes repo AND records initial checkpoint #0
-await ext.commands["gitHolograph.init"]();
+await ext.commands["holograph.init"]();
 assert.equal(ext.getLastState().initialized, true);
 assert.equal(ext.getLastState().checkpoints.length, 1);
 assert.ok(ext.statusBar.text.includes("1 save"), `expected 1 save in status bar: ${ext.statusBar.text}`);
@@ -140,28 +140,28 @@ assert.equal(ext.getLastState().checkpoints.length, 3);
 assert.ok(ext.statusBar.text.includes("3 saves"), `expected 3 saves: ${ext.statusBar.text}`);
 
 // 4. One-click Seal (zero prompts!) transitions sidebar and status bar to Sealed
-await ext.commands["gitHolograph.seal"]();
+await ext.commands["holograph.seal"]();
 assert.equal(ext.getLastState().sealed, true);
 assert.equal(ext.getLastState().checkpoints.length, 3);
 assert.equal(ext.statusBar.text, "$(pass-filled) Holograph: Sealed (3)");
 
 // 5. Export .proof.md and static monochrome SVG colophon card
-await ext.commands["gitHolograph.export"]();
+await ext.commands["holograph.export"]();
 const proofPath = path.join(repoDir, "essay.proof.md");
 assert.ok(fs.existsSync(proofPath), "essay.proof.md should be exported");
 
-await ext.commands["gitHolograph.exportBadge"]();
+await ext.commands["holograph.exportBadge"]();
 const badgePath = path.join(repoDir, "essay.holograph.svg");
 assert.ok(fs.existsSync(badgePath), "essay.holograph.svg should be exported");
 assert.ok(fs.readFileSync(badgePath, "utf8").includes("<svg "), "badge should be valid SVG");
 
 // 6. Verify HEAD
-await ext.commands["gitHolograph.verify"]();
+await ext.commands["holograph.verify"]();
 assert.ok(infoMessages.some((m) => m.includes("Holograph verified (exact")), "verify should confirm exact match");
 
 // 7. Push to bare remote (only prompts for URL because origin isn't set yet)
 inputQueue.push(bareDir);
-await ext.commands["gitHolograph.push"]();
+await ext.commands["holograph.push"]();
 assert.ok(infoMessages.some((m) => m.includes("Pushed")), "push should succeed");
 
 assert.ok(postedStates.length >= 6, "webview should receive live state updates");

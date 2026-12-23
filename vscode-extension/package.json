@@ -1,8 +1,8 @@
 {
-  "name": "git-holograph",
-  "displayName": "Git Holograph",
-  "description": "One-click proof-of-composition for Markdown in VS Code. Live cadence seismograph sidebar, automatic background checkpoints in Git, and Ed25519 sealing.",
-  "version": "1.2.3",
+  "name": "holograph",
+  "displayName": "Holograph",
+  "description": "One-click proof-of-composition for Markdown in VS Code. Live cadence seismograph sidebar, automatic background checkpoints, and Ed25519 sealing.",
+  "version": "1.3.0",
   "publisher": "TomSavage",
   "license": "MIT",
   "icon": "icon.png",
@@ -12,7 +12,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/trsav/git-holograph"
+    "url": "https://github.com/open-holograph/holograph"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -24,14 +24,14 @@
   "keywords": [
     "markdown",
     "writing",
-    "git",
     "provenance",
     "ed25519",
-    "holograph"
+    "holograph",
+    "colophon"
   ],
   "activationEvents": [
     "onLanguage:markdown",
-    "onView:gitHolograph.panel",
+    "onView:holograph.panel",
     "workspaceContains:.git/compose/**"
   ],
   "main": "./extension.js",
@@ -39,104 +39,104 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "gitHolograph",
-          "title": "Git Holograph",
+          "id": "holograph",
+          "title": "Holograph",
           "icon": "activity-icon.svg"
         }
       ]
     },
     "views": {
-      "gitHolograph": [
+      "holograph": [
         {
           "type": "webview",
-          "id": "gitHolograph.panel",
+          "id": "holograph.panel",
           "name": "Composition"
         }
       ]
     },
     "commands": [
       {
-        "command": "gitHolograph.openPanel",
-        "title": "Git Holograph: Open Panel"
+        "command": "holograph.openPanel",
+        "title": "Holograph: Open Panel"
       },
       {
-        "command": "gitHolograph.init",
-        "title": "Git Holograph: Start Recording (Initialize)"
+        "command": "holograph.init",
+        "title": "Holograph: Start Recording (Initialize)"
       },
       {
-        "command": "gitHolograph.seal",
-        "title": "Git Holograph: Seal Current File",
+        "command": "holograph.seal",
+        "title": "Holograph: Seal Current File",
         "icon": "$(verified)"
       },
       {
-        "command": "gitHolograph.log",
-        "title": "Git Holograph: Show Drafting Cadence Log"
+        "command": "holograph.log",
+        "title": "Holograph: Show Drafting Cadence Log"
       },
       {
-        "command": "gitHolograph.push",
-        "title": "Git Holograph: Push Sealed Proofs to Remote"
+        "command": "holograph.push",
+        "title": "Holograph: Push Sealed Proofs to Remote"
       },
       {
-        "command": "gitHolograph.export",
-        "title": "Git Holograph: Export .proof.md"
+        "command": "holograph.export",
+        "title": "Holograph: Export .proof.md"
       },
       {
-        "command": "gitHolograph.exportBadge",
-        "title": "Git Holograph: Export Colophon Badge (.svg)"
+        "command": "holograph.exportBadge",
+        "title": "Holograph: Export Colophon Badge (.svg)"
       },
       {
-        "command": "gitHolograph.verify",
-        "title": "Git Holograph: Verify Current File / HEAD"
+        "command": "holograph.verify",
+        "title": "Holograph: Verify Current File / HEAD"
       },
       {
-        "command": "gitHolograph.installHooks",
-        "title": "Git Holograph: Install Auto-Seal Git Hooks"
+        "command": "holograph.installHooks",
+        "title": "Holograph: Install Auto-Seal Git Hooks"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "gitHolograph.seal",
+          "command": "holograph.seal",
           "when": "editorLangId == markdown",
           "group": "navigation"
         }
       ]
     },
     "configuration": {
-      "title": "Git Holograph",
+      "title": "Holograph",
       "properties": {
-        "gitHolograph.binaryPath": {
+        "holograph.binaryPath": {
           "type": "string",
           "default": "",
-          "description": "Optional custom path to the git-holograph CLI binary. Leave empty to use the bundled binary (or fall back to git-holograph on PATH)."
+          "description": "Optional custom path to the holograph CLI binary. Leave empty to use the bundled binary (or fall back to holograph on PATH)."
         },
-        "gitHolograph.autoCheckpointOnSave": {
+        "holograph.autoCheckpointOnSave": {
           "type": "boolean",
           "default": true,
           "description": "Automatically record a non-blocking save checkpoint into .git/objects/ whenever a Markdown file is saved in an initialized repository."
         },
-        "gitHolograph.autoTimestampOnSeal": {
+        "holograph.autoTimestampOnSeal": {
           "type": "boolean",
           "default": true,
           "description": "Automatically attach an RFC 3161 UTC timestamp when sealing (silently falls back to offline seal if unreachable)."
         },
-        "gitHolograph.autoExportOnSeal": {
+        "holograph.autoExportOnSeal": {
           "type": "boolean",
           "default": false,
           "description": "Automatically write a portable <file>.proof.md alongside the file every time you seal."
         },
-        "gitHolograph.anchorIntervalSecs": {
+        "holograph.anchorIntervalSecs": {
           "type": "number",
           "default": 300,
           "minimum": 0,
           "description": "Attach a public drand randomness pulse at most once every N seconds while saving (0 = 100% offline)."
         },
-        "gitHolograph.domain": {
+        "holograph.domain": {
           "type": "string",
           "default": "",
           "description": "Optional domain serving /.well-known/holograph.json (e.g. yourdomain.com), applied automatically on Init."
         },
-        "gitHolograph.tsaUrl": {
+        "holograph.tsaUrl": {
           "type": "string",
           "default": "https://freetsa.org/tsr",
           "description": "RFC 3161 Timestamp Authority URL used when sealing with a UTC timestamp."

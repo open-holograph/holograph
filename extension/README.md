@@ -1,4 +1,4 @@
-# git-holograph Browser Extension (Manifest V3)
+# Holograph Browser Extension (Manifest V3)
 
 Zero-dependency, independent browser verifier for `holograph-proof-v1`.
 

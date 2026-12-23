@@ -17,19 +17,19 @@ jobs:
           - vsce_target: linux-x64
             os: ubuntu-latest
             rust_target: x86_64-unknown-linux-musl
-            bin_name: git-holograph
+            bin_name: holograph
           - vsce_target: darwin-arm64
             os: macos-14
             rust_target: aarch64-apple-darwin
-            bin_name: git-holograph
+            bin_name: holograph
           - vsce_target: darwin-x64
             os: macos-14
             rust_target: x86_64-apple-darwin
-            bin_name: git-holograph
+            bin_name: holograph
           - vsce_target: win32-x64
             os: windows-latest
             rust_target: x86_64-pc-windows-msvc
-            bin_name: git-holograph.exe
+            bin_name: holograph.exe
 
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
         if: matrix.vsce_target == 'linux-x64'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      - name: Build git-holograph (${{ matrix.rust_target }})
+      - name: Build holograph (${{ matrix.rust_target }})
         run: cargo build --release --target ${{ matrix.rust_target }}
 
       - name: Stage bundled binary
@@ -63,13 +63,13 @@ jobs:
 
       - name: Package platform VSIX
         working-directory: vscode-extension
-        run: npx --yes @vscode/vsce package --target ${{ matrix.vsce_target }} --no-dependencies --out "git-holograph-${{ matrix.vsce_target }}.vsix"
+        run: npx --yes @vscode/vsce package --target ${{ matrix.vsce_target }} --no-dependencies --out "holograph-${{ matrix.vsce_target }}.vsix"
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
           name: vsix-${{ matrix.vsce_target }}
-          path: vscode-extension/git-holograph-${{ matrix.vsce_target }}.vsix
+          path: vscode-extension/holograph-${{ matrix.vsce_target }}.vsix
 
   publish:
     name: Publish to Visual Studio Marketplace

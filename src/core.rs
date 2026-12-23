@@ -231,7 +231,7 @@ pub fn parse_openssh_ed25519_privkey(pem: &str) -> Result<SigningKey> {
     let _kdf_opts = read_ssh_string(&raw, &mut pos)?;
     if cipher != b"none" {
         bail!(
-            "passphrase-protected SSH key (cipher={}) is not supported directly; use an unencrypted Ed25519 SSH key or run `git holograph init` without --ssh",
+            "passphrase-protected SSH key (cipher={}) is not supported directly; use an unencrypted Ed25519 SSH key or run `holograph init` without --ssh",
             String::from_utf8_lossy(cipher)
         );
     }
@@ -1707,7 +1707,8 @@ pub fn push_with_proofs(repo: &Path, remote: &str, set_url: Option<&str>) -> Res
     Ok(out)
 }
 
-const HOOK_MARKER: &str = "# git-holograph-managed-hook";
+const HOOK_MARKER: &str = "# holograph-managed-hook";
+const LEGACY_HOOK_MARKER: &str = "# git-holograph-managed-hook";
 
 pub fn install_hooks(repo: &Path, force: bool) -> Result<()> {
     let hooks_dir = git_dir(repo)?.join("hooks");
@@ -1718,7 +1719,7 @@ pub fn install_hooks(repo: &Path, force: bool) -> Result<()> {
     for p in [&prep, &post] {
         if p.exists() && !force {
             let cur = fs::read_to_string(p).unwrap_or_default();
-            if !cur.contains(HOOK_MARKER) {
+            if !cur.contains(HOOK_MARKER) && !cur.contains(LEGACY_HOOK_MARKER) {
                 bail!(
                     "existing non-holograph hook at {}; re-run with --force to replace",
                     p.display()
@@ -1732,10 +1733,10 @@ pub fn install_hooks(repo: &Path, force: bool) -> Result<()> {
         .map(|p| p.to_string_lossy().replace('\\', "/").replace('\'', "'\\''"))
         .unwrap_or_default();
     let resolve_bin = if fallback_bin.is_empty() {
-        "BIN=\"$(command -v git-holograph 2>/dev/null || true)\"".to_string()
+        "BIN=\"$(command -v holograph 2>/dev/null || true)\"".to_string()
     } else {
         format!(
-            "BIN=\"$(command -v git-holograph 2>/dev/null || true)\"\n\
+            "BIN=\"$(command -v holograph 2>/dev/null || true)\"\n\
              if [ -z \"$BIN\" ] && [ -x '{fallback_bin}' ]; then BIN='{fallback_bin}'; fi"
         )
     };
@@ -1771,7 +1772,7 @@ pub fn uninstall_hooks(repo: &Path) -> Result<()> {
         let p = hooks_dir.join(name);
         if p.exists() {
             let cur = fs::read_to_string(&p).unwrap_or_default();
-            if cur.contains(HOOK_MARKER) {
+            if cur.contains(HOOK_MARKER) || cur.contains(LEGACY_HOOK_MARKER) {
                 fs::remove_file(&p)?;
             }
         }
@@ -2433,8 +2434,8 @@ mod tests {
     #[test]
     fn test_parse_github_owner_repo() {
         assert_eq!(
-            parse_github_owner_repo("git@github.com:trsav/git-holograph.git"),
-            Some(("trsav".to_string(), "git-holograph".to_string()))
+            parse_github_owner_repo("git@github.com:open-holograph/holograph.git"),
+            Some(("open-holograph".to_string(), "holograph".to_string()))
         );
         assert_eq!(
             parse_github_owner_repo("https://github.com/trsav/blog"),
