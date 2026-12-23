@@ -10,6 +10,7 @@ pub const SIGN_PREIMAGE_VERSION: &str = "Holograph-Sign-v1";
 
 #[derive(Debug, Clone)]
 pub struct CanonicalDigest {
+    #[allow(dead_code)]
     pub blocks: Vec<String>,
     pub canonical_sha256: String,
     pub merkle_root: String,

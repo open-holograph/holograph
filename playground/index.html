@@ -101,7 +101,7 @@
         </div>
         <textarea id="draft" spellcheck="false"># On Writing by Hand
 
-Good software should disappear behind the work. When you publish an essay to Substack, Ghost, or Medium, the platform silently replaces straight quotes with "smart quotes" and converts dashes -- breaking any naive SHA-256 hash.
+Good software should disappear behind the work. When you publish an essay to Substack, Ghost, or Medium, the platform silently replaces straight quotes with "smart quotes" and converts dashes - breaking any naive SHA-256 hash.
 
 Holograph-Norm-v1 canonicalizes visible blocks into a shared RFC 6962 Merkle tree. Typographic reformatting still verifies as Canonical Match.
 
@@ -182,9 +182,9 @@ Edit a single word in the Published HTML pane on the right to see Partial Match 
       return chunks.map((chunk) => {
         let t = chunk.trim();
         if (!t) return "";
-        // Apply typical CMS typography: smart quotes + em-dash
+        // Apply typical CMS typography: smart quotes + em-dash (1-to-1 fold under Holograph-Norm-v1)
         let fmt = t
-          .replace(/ -- /g, " \u2014 ")
+          .replace(/ - /g, " \u2014 ")
           .replace(/"([^"]+)"/g, "\u201c$1\u201d")
           .replace(/'/g, "\u2019");
         if (fmt.startsWith("# ")) return `<h1>${fmt.slice(2)}</h1>`;
