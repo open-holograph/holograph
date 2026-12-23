@@ -90,6 +90,45 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         drand: bool,
     },
+    /// Show the drafting cadence timeline and Unicode sparkline for a file or sealed commit
+    Log {
+        /// Git commit ref (e.g. HEAD) or currently watched file path
+        #[arg(default_value = "HEAD")]
+        target: String,
+    },
+    /// Push the current branch and refs/compose-sealed/* to a Git remote (e.g. GitHub)
+    Push {
+        /// Remote name (defaults to origin)
+        #[arg(default_value = "origin")]
+        remote: String,
+        /// Add or update the remote URL before pushing (e.g. git@github.com:user/repo.git)
+        #[arg(long)]
+        set_url: Option<String>,
+    },
+    /// Install or remove Git hooks that auto-seal watched Markdown files on `git commit`
+    Hook {
+        #[command(subcommand)]
+        action: HookAction,
+    },
+    #[command(name = "_hook-prepare", hide = true)]
+    HookPrepare {
+        msg_file: PathBuf,
+        source: Option<String>,
+    },
+    #[command(name = "_hook-post", hide = true)]
+    HookPost,
+}
+
+#[derive(Subcommand)]
+enum HookAction {
+    /// Install prepare-commit-msg and post-commit hooks in .git/hooks/
+    Install {
+        /// Overwrite existing non-holograph hooks
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+    /// Remove git-holograph managed hooks from .git/hooks/
+    Uninstall,
 }
 
 #[tokio::main]
@@ -378,6 +417,31 @@ async fn main() -> Result<()> {
                     "status": if rec.is_some() { "recorded" } else { "no_changes" }
                 }))?
             );
+        }
+        Commands::Log { target } => {
+            print!("{}", core::format_cadence_log(&cwd, &target)?);
+        }
+        Commands::Push { remote, set_url } => {
+            let v = core::push_with_proofs(&cwd, &remote, set_url.as_deref())?;
+            println!("{}", serde_json::to_string_pretty(&v)?);
+        }
+        Commands::Hook { action } => match action {
+            HookAction::Install { force } => {
+                core::install_hooks(&cwd, force)?;
+                println!("Installed git-holograph hooks (prepare-commit-msg, post-commit).");
+            }
+            HookAction::Uninstall => {
+                core::uninstall_hooks(&cwd)?;
+                println!("Removed git-holograph hooks.");
+            }
+        },
+        Commands::HookPrepare { msg_file, source } => {
+            if !matches!(source.as_deref(), Some("merge") | Some("squash")) {
+                core::hook_prepare_commit_msg(&cwd, &msg_file)?;
+            }
+        }
+        Commands::HookPost => {
+            core::hook_post_commit(&cwd)?;
         }
     }
     Ok(())

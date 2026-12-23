@@ -41,11 +41,47 @@ git holograph export HEAD > essay.proof.md               # export portable .proo
 ```
 
 Additional utilities:
+- `git holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline directly in your terminal.
+- `git holograph push [origin] [--set-url git@github.com:user/repo.git]` pushes your branch and `refs/compose-sealed/*` to a Git remote. On GitHub, it prints a browsable drafting-graph URL, a CORS-enabled `raw.githubusercontent.com/.../proof.json` link, and a shareable `sav.phd/verify/#proof=...` link.
+- `git holograph hook install` installs `prepare-commit-msg` and `post-commit` hooks so normal `git commit` automatically seals any watched `.md` file (`git holograph hook uninstall` removes them).
 - `git holograph pubkey > .well-known/holograph.json` publishes your domain-bound Ed25519 identity so verifiers display **`Signed by yourdomain.com`**.
 - `git holograph verify essay.proof.md --github <user>` verifies that the signing key matches an Ed25519 key published at `https://github.com/<user>.keys`.
 - `git holograph checkpoint essay.md --drand` records a single save checkpoint bound to the latest League of Entropy `drand` round.
 
 `watch` mode never blocks local saving on network I/O. If you write on a flight or flaky Wi-Fi, local checkpoints continue recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
+
+---
+
+## Native Git Visualization & GitHub Integration
+
+Every save checkpoint is stored as a standard empty-tree Git commit (carrying only scalar change counts, timestamps, and hashes, never deleted draft text), and each sealed commit stores its `proof.json` inside `refs/compose-sealed/<commit>`.
+
+Because checkpoints are native Git commits, every standard Git tool works out of the box:
+
+```bash
+git log --graph --oneline refs/compose-sealed/$(git rev-parse HEAD)
+git holograph log HEAD
+git holograph push origin --set-url git@github.com:you/writing.git
+```
+
+`tig`, `lazygit`, `gitk`, VS Code Git Graph, `git fsck`, and `git bundle` all inspect, verify, and transport drafting histories natively. Pushing to GitHub turns a repository into a free, browsable proof archive and CORS-enabled verifier host.
+
+### GitHub Actions PR Verification
+
+Verify sealed essays automatically on pull requests against the author's GitHub SSH key and live `drand` beacons:
+
+```yaml
+name: Verify Holograph
+on: [pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git fetch origin 'refs/compose-sealed/*:refs/compose-sealed/*'
+      - run: curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
+      - run: git holograph verify HEAD --github ${{ github.actor }} --check-time
+```
 
 ---
 
