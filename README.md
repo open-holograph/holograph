@@ -1,85 +1,72 @@
 # holograph
 
-> *"That which withers in the age of mechanical reproduction is the aura of the work of art."* - Walter Benjamin
+An open colophon and proof-of-composition standard for human-authored prose.
 
-An open, voluntary colophon and proof-of-composition standard for human-authored prose.
-
-**Try it in 10 seconds (no install):** **[sav.phd/seal](https://sav.phd/seal/)** · **[sav.phd/verify](https://sav.phd/verify/)** · **[VS Code Extension](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph)** · **[SPEC.md](SPEC.md)**
+[Try in browser (sav.phd/seal)](https://sav.phd/seal/) · [Verify (sav.phd/verify)](https://sav.phd/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph) · [SPEC.md](SPEC.md)
 
 ![How holograph works: Write, Timestamp, Seal, Verify](diagram.svg)
 
-**Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks note that the absence of a watermark does not prove human authorship, and light editing strips them. `holograph` records the composition process instead.
+Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human spent 45 minutes drafting this"). In law and literature, a holograph is a document written entirely in the hand of its author.
 
-In law and literature, a **holograph** is a document written entirely in the hand of its author. `holograph` watches your Markdown files while you write in VS Code, Vim, Neovim, Obsidian, or any editor, logs privacy-preserving save checkpoints inside `.git/objects/` (`refs/compose/*`), signs them with **Ed25519**, and exports a self-contained `.proof.md` verifiable in any browser with zero dependencies.
+`holograph` records save checkpoints in `.git/objects/` (`refs/compose/*`) as you write in VS Code, Vim, Neovim, Obsidian, or any editor. Deleted words and keystroke timings are never stored. Checkpoints are signed with Ed25519 and optionally anchored to public League of Entropy `drand` rounds and RFC 3161 timestamps.
 
-Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-proof-v1` binds both raw bytes and a canonical **RFC 6962 paragraph Merkle tree** (`Holograph-Norm-v1`). Typographic reformatting verifies as **Canonical Match**, and a post-publish typo fix degrades cleanly to **Partial Match (X/Y paragraphs)** while highlighting the exact modified paragraph.
-
----
+Because publishing platforms rewrite smart quotes, dashes, and HTML, `holograph-proof-v1` binds both raw bytes and a canonical RFC 6962 paragraph Merkle tree (`Holograph-Norm-v1`). Typographic reformatting verifies as Canonical Match; a post-publish edit degrades to Partial Match and highlights the changed paragraph.
 
 ## Install
 
-### VS Code Extension (Zero Terminal Setup)
-Install **[Holograph](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph)** from the VS Code Marketplace (bundles the `holograph` binary for macOS, Linux, and Windows):
+VS Code (bundles `holograph` for macOS, Linux, and Windows):
+
 ```bash
 code --install-extension TomSavage.holograph
 ```
 
-### CLI (macOS & Linux)
+CLI (macOS & Linux):
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/open-holograph/holograph/main/install.sh | sh
 ```
 
-### From Source (Rust)
+From source (Rust):
+
 ```bash
 git clone https://github.com/open-holograph/holograph
 cd holograph
 cargo install --path .
 ```
 
----
-
-## 5-Command Workflow
+## Usage
 
 ```bash
-holograph init --ssh --domain yourdomain.com         # reuse ~/.ssh/id_ed25519 (zero new keys) or omit --ssh
-holograph watch essay.md --anchor-secs 300           # write in any editor (non-blocking UTC anchors)
-holograph seal essay.md -m "First draft"             # 100% offline seal (add --timestamp for RFC 3161 TSA)
-holograph export HEAD > essay.proof.md               # export portable .proof.md
-holograph verify essay.proof.md --check-domain       # verify commit (HEAD) or .proof.md (+ optional --github <user>)
+holograph init --ssh --domain yourdomain.com    # reuse ~/.ssh/id_ed25519 or omit --ssh
+holograph watch essay.md --anchor-secs 300      # non-blocking local saves + periodic UTC anchors
+holograph seal essay.md -m "First draft"        # offline by default; add --timestamp for RFC 3161
+holograph export HEAD > essay.proof.md          # portable self-contained proof
+holograph verify essay.proof.md --check-domain  # verify commit or .proof.md (+ optional --github <user>)
 ```
 
-**SSH key reuse:** Reusing an Ed25519 SSH key is cryptographically safe because every `Holograph-Sign-v1` signature is strictly domain-separated with the `holograph-sign-v1\n` prefix and cannot be replayed as an SSH login handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; if `~/.ssh/id_ed25519` is passphrase-protected, either run plain `holograph init` for a dedicated repo key or pass `--ssh ~/.ssh/holograph_ed25519`.
+Additional commands:
 
-**Additional commands:**
-- `holograph badge [HEAD | essay.proof.md] [--theme dark]` renders a static monochrome SVG colophon card (cadence seismograph + verification pills) that works in GitHub READMEs, Substack, Medium, and social posts with zero JavaScript.
-- `holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline in your terminal.
-- `holograph push [origin] [--set-url git@github.com:user/repo.git]` pushes your branch and `refs/compose-sealed/*`. On GitHub, it prints a browsable drafting-graph URL, a CORS-enabled `raw.githubusercontent.com/.../proof.json` link, and a shareable `sav.phd/verify/#proof=...` link.
-- `holograph hook install` installs `prepare-commit-msg` and `post-commit` hooks so normal `git commit` auto-seals watched `.md` files (`holograph hook uninstall` removes them).
-- `holograph pubkey > .well-known/holograph.json` publishes your domain-bound Ed25519 identity so verifiers display **`Signed by yourdomain.com`**.
-- `holograph verify essay.proof.md --github <user>` checks the signing key against `https://github.com/<user>.keys`.
-- `holograph checkpoint essay.md --drand` records a single save checkpoint bound to the latest League of Entropy `drand` round.
+```bash
+holograph log HEAD                              # terminal drafting timeline and cadence sparkline
+holograph badge HEAD > essay.holograph.svg      # static monochrome SVG card (--theme dark optional)
+holograph push origin --set-url <remote-url>    # push branch + refs/compose-sealed/* (prints verifier URL on GitHub)
+holograph hook install                          # auto-seal watched .md files on git commit
+holograph pubkey > .well-known/holograph.json   # publish domain-bound identity
+```
 
-`watch` mode never blocks local saving on network I/O. On a flight or flaky Wi-Fi, local checkpoints keep recording into `.git/objects/` and `drand` + RFC 3161 anchoring resumes automatically once online.
+Reusing an Ed25519 SSH key is domain-separated: every `Holograph-Sign-v1` signature begins with `holograph-sign-v1\n` and cannot be replayed as an SSH handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; for passphrase-protected keys, run `holograph init` without `--ssh` or use a dedicated key.
 
----
+`watch` never blocks local saving on network I/O. Offline gaps are recorded cleanly and anchoring resumes automatically once online.
 
-## Native Git Visualization & GitHub Integration
+## Git & GitHub
 
-Every save checkpoint is stored as a standard empty-tree Git commit (carrying only scalar change counts, timestamps, and hashes, never deleted draft text), and each sealed commit stores its `proof.json` inside `refs/compose-sealed/<commit>`.
-
-Because checkpoints are native Git commits, every standard Git tool works out of the box:
+Save checkpoints are standard empty-tree Git commits carrying only scalar change counts, timestamps, and hashes. Sealed commits store `proof.json` under `refs/compose-sealed/<commit>`, so `git log --graph`, `tig`, `lazygit`, `gitk`, `git fsck`, and `git bundle` work natively:
 
 ```bash
 git log --graph --oneline refs/compose-sealed/$(git rev-parse HEAD)
-holograph log HEAD
-holograph push origin --set-url git@github.com:you/writing.git
 ```
 
-`tig`, `lazygit`, `gitk`, VS Code Git Graph, `git fsck`, and `git bundle` all inspect, verify, and transport drafting histories natively. Pushing to GitHub turns a repository into a free, browsable proof archive and CORS-enabled verifier host.
-
-### GitHub Actions PR Verification
-
-Verify sealed essays automatically on pull requests against the PR author's GitHub SSH key and live `drand` beacons:
+Verify pull requests in GitHub Actions against the author's GitHub SSH key and live `drand` rounds:
 
 ```yaml
 name: Verify Holograph
@@ -96,54 +83,41 @@ jobs:
       - run: holograph verify HEAD --github ${{ github.event.pull_request.user.login }} --check-time
 ```
 
----
+## Web Widget
 
-## Zero-Dependency Web Widget
-
-Drop [`widget/holograph-widget.js`](widget/holograph-widget.js) onto any webpage to verify proofs natively using WebCrypto (`SHA-256` + `Ed25519`):
+Verify proofs client-side with zero dependencies using [`widget/holograph-widget.js`](widget/holograph-widget.js):
 
 ```html
-<!-- 1. Explicit host -->
 <div data-holograph="./essay.proof.md"></div>
-<script src="./widget/holograph-widget.js"></script>
-
-<!-- 2. Or auto-discovery via <link> (verifies <article> DOM) -->
-<link rel="holograph-proof" href="./essay.proof.md">
 <script src="./widget/holograph-widget.js"></script>
 ```
 
-For script-stripping platforms (Substack, Medium, Ghost), link readers to any static verifier page using the URL hash pattern:
+Or auto-discover via `<link rel="holograph-proof" href="./essay.proof.md">`. For platforms that strip scripts (Substack, Medium, Ghost), link readers to:
 
 ```text
 https://sav.phd/verify/#article=<encoded-article-url>&proof=<encoded-proof-url>
 ```
 
-If an article host blocks browser CORS, the verifier still validates the proof and offers an inline paste box to check paragraphs against it. Verification displays clear status pills (**Exact Bytes** / **Canonical Match** / **Partial Match (X/Y paragraphs)**, **Offline Seal** / **UTC Sandwich**, and **Ed25519 Author Key**) alongside a save-cadence seismograph.
+If an article host blocks browser CORS, the verifier still validates the proof and displays a paste box to check paragraphs against it.
 
----
+## Specification & Tools
 
-## Specification, Extensions & Live Tools
+- [`SPEC.md`](SPEC.md): Tool-agnostic `holograph-proof-v1` standard, domain identity, RSS/Atom embedding, and C2PA 2.4/2.5 assertion mapping.
+- [`vscode-extension/`](vscode-extension/README.md): VS Code extension with live cadence sidebar, one-click sealing, SVG card export, and bundled binaries.
+- [`extension/`](extension/README.md): Manifest V3 Chrome/Firefox extension for independent page verification.
+- [`tests/vectors/`](tests/vectors/vectors.json): Shared cross-language test vectors verified by `cargo test` and `node tests/test_vectors.mjs`.
+- [`playground/index.html`](playground/index.html): Static local mirror of [sav.phd/seal](https://sav.phd/seal/).
 
-- **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, domain-bound identity, RSS/Atom embedding, and C2PA 2.4/2.5 custom assertion mapping). Any developer can build a compliant verifier in under 200 lines of code.
-- **[VS Code Extension](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph)** ([`vscode-extension/`](vscode-extension/README.md)): Zero-dependency VS Code extension with live cadence seismograph sidebar, one-click sealing, static SVG colophon export, and bundled binaries.
-- **[`extension/`](extension/README.md):** Zero-dependency Manifest V3 Chrome/Firefox extension that detects `<link rel="holograph-proof">` passively on any page, lights up a toolbar badge, and verifies the live DOM independently of the host website.
-- **[`sav.phd/seal`](https://sav.phd/seal/)** & **[`sav.phd/verify`](https://sav.phd/verify/):** Zero-install browser tools to draft, seal, and verify proofs client-side with WebCrypto (local mirror in [`playground/index.html`](playground/index.html)).
-- **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.
+## Threat Model
 
----
+`holograph` is a voluntary colophon and social signal, not adversarial anti-cheat.
 
-## Threat Model & Limits
-
-`holograph` is a **voluntary colophon and high-craft social signal**, not adversarial anti-cheat.
-
-| Layer / Limit | What It Protects Against | What It Cannot Stop |
+| Layer | Protects against | Cannot stop |
 | :--- | :--- | :--- |
-| **Software + UTC Sandwich (`drand` + RFC 3161)** | Casual copy-paste, post-seal tampering, pre-computed bulk drafts, and backdated timestamps. Periodic `drand` rounds and RFC 3161 timestamps prove writing spanned real wall-clock time between unpredictable public rounds. | Automated scripts generating and saving text live in real time, or local clock manipulation during 100% offline sessions. |
-| **Privacy** | Never logs or exports deleted draft text or per-keystroke biometric dwell times. Checkpoints store only scalar change counts (`delta_added`, `delta_removed`) and hashes. | Save-interval cadence is visible in the published seismograph. |
-| **The Analog Hole** | Raises the cost of casual forgery to real drafting time across anchored intervals. | A human manually re-typing or transcribing AI-generated text across a real session. |
+| UTC sandwich (`drand` + RFC 3161) | Casual copy-paste, post-seal tampering, pre-computed bulk drafts, backdated clocks. | Automated scripts typing live over real wall-clock time, or offline clock manipulation. |
+| Privacy | Never stores deleted draft text or keystroke timings; checkpoints record only scalar counts and hashes. | Save-interval cadence is visible in the colophon. |
+| Analog hole | Raises casual forgery cost to real drafting time across anchored intervals. | Manually re-typing AI output across a real writing session. |
 
----
+## Archive
 
-## Experimental Hardware Offshoot
-
-An early embedded Rust prototype for inline USB keyboard signing on a Waveshare RP2350-USB-A board is archived in [`archive/git-holograph-hw/`](archive/git-holograph-hw/) so it can be developed independently without complicating the pure-software v1 core.
+An early embedded Rust prototype for inline USB keyboard signing on an RP2350 board is archived in [`archive/git-holograph-hw/`](archive/git-holograph-hw/).
