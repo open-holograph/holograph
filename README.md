@@ -4,6 +4,8 @@
 
 A voluntary colophon and proof-of-composition standard for human-authored prose.
 
+**Try it in 10 seconds (no install):** **[sav.phd/seal](https://sav.phd/seal/)** · **[sav.phd/verify](https://sav.phd/verify/)** · **[VS Code Extension](https://marketplace.visualstudio.com/items?itemName=TomSavage.git-holograph)** · **[SPEC.md](SPEC.md)**
+
 ![How git-holograph works: Write, Timestamp, Seal, Verify](diagram.svg)
 
 **Watermarks are a fragile negative signal ("this might be AI"). A holograph is a durable positive signal ("a human actually spent 45 minutes drafting this").** Even invisible AI text watermarks note that the absence of a watermark does not prove human authorship, and light editing strips them. `git-holograph` records the composition process instead.
@@ -88,7 +90,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - run: git fetch origin 'refs/compose-sealed/*:refs/compose-sealed/*'
+      - run: git fetch "${{ github.event.pull_request.head.repo.clone_url }}" 'refs/compose-sealed/*:refs/compose-sealed/*'
       - run: curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
       - run: git holograph verify HEAD --github ${{ github.event.pull_request.user.login }} --check-time
 ```
