@@ -27,7 +27,7 @@
     "provenance",
     "ed25519",
     "holograph",
-    "colophon"
+    "verification"
   ],
   "activationEvents": [
     "onLanguage:markdown",
@@ -82,7 +82,7 @@
       },
       {
         "command": "holograph.exportBadge",
-        "title": "Holograph: Export Colophon Badge (.svg)"
+        "title": "Holograph: Export Verification Badge (.svg)"
       },
       {
         "command": "holograph.verify",

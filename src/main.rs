@@ -10,7 +10,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "holograph",
-    about = "Open voluntary proof-of-composition colophon for human-authored prose"
+    about = "Open voluntary proof-of-composition standard for human-authored text"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -78,7 +78,7 @@ enum Commands {
         #[arg(default_value = "HEAD")]
         commit: String,
     },
-    /// Render a static monochrome SVG colophon card (for Substack, Medium, GitHub READMEs)
+    /// Render a static monochrome SVG verification card (for Substack, Medium, GitHub READMEs)
     Badge {
         /// Git commit ref (e.g. HEAD) or path to a .proof.md / .json file
         #[arg(default_value = "HEAD")]

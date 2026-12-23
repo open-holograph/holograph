@@ -1,6 +1,6 @@
 # holograph
 
-An open colophon and proof-of-composition standard for human-authored prose.
+An open proof-of-composition standard for human-authored text.
 
 [Try in browser (sav.phd/seal)](https://sav.phd/seal/) · [Verify (sav.phd/verify)](https://sav.phd/verify/) · [VS Code](https://marketplace.visualstudio.com/items?itemName=TomSavage.holograph) · [SPEC.md](SPEC.md)
 
@@ -110,12 +110,12 @@ If an article host blocks browser CORS, the verifier still validates the proof a
 
 ## Threat Model
 
-`holograph` is a voluntary colophon and social signal, not adversarial anti-cheat.
+`holograph` is a voluntary seal and social signal, not adversarial anti-cheat.
 
 | Layer | Protects against | Cannot stop |
 | :--- | :--- | :--- |
 | UTC sandwich (`drand` + RFC 3161) | Casual copy-paste, post-seal tampering, pre-computed bulk drafts, backdated clocks. | Automated scripts typing live over real wall-clock time, or offline clock manipulation. |
-| Privacy | Never stores deleted draft text or keystroke timings; checkpoints record only scalar counts and hashes. | Save-interval cadence is visible in the colophon. |
+| Privacy | Never stores deleted draft text or keystroke timings; checkpoints record only scalar counts and hashes. | Save-interval cadence is visible in the proof. |
 | Analog hole | Raises casual forgery cost to real drafting time across anchored intervals. | Manually re-typing AI output across a real writing session. |
 
 ## Archive

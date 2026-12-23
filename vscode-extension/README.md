@@ -17,7 +17,7 @@ Only `git` is required on your machine. No separate CLI install needed.
 1. Open any Markdown file (`.md`, `.markdown`, `.qmd`).
 2. Click **`Start Recording`** in the Holograph sidebar (or **`Holograph: Start`** in the bottom-right status bar). One click initializes Git and an Ed25519 key with zero popups.
 3. Write normally. Every save quietly logs a privacy-preserving checkpoint into `.git/objects/` (`refs/compose/*`) and updates the live **Save Cadence** seismograph in both the sidebar and the status bar (`Holograph ▂▅▃█ · 4 saves`). Deleted draft text is never stored.
-4. Click **`Seal Draft`** (in the sidebar or the top-right editor toolbar) when finished. One click saves, seals with an RFC 3161 UTC timestamp (falling back cleanly offline if unreachable), and lets you export `.proof.md`, export a static monochrome `.svg` colophon card, or push to GitHub.
+4. Click **`Seal Draft`** (in the sidebar or the top-right editor toolbar) when finished. One click saves, seals with an RFC 3161 UTC timestamp (falling back cleanly offline if unreachable), and lets you export `.proof.md`, export a static monochrome `.svg` verification card, or push to GitHub.
 
 ## Settings
 

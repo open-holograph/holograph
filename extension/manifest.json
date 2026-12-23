@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Holograph Verifier",
   "version": "1.3.0",
-  "description": "Independent zero-trust browser verifier for holograph-proof-v1 human-authored prose.",
+  "description": "Independent zero-trust browser verifier for holograph-proof-v1 human-authored text.",
   "permissions": ["activeTab"],
   "action": {
     "default_title": "Holograph Verifier",

@@ -2128,7 +2128,7 @@ pub fn render_badge_svg(res: &Value, dark: bool) -> Result<String> {
     let top_summary = format!("{}  ·  {}  ·  {}", content_pill, time_pill, identity_pill);
 
     Ok(format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="520" height="128" viewBox="0 0 520 128" role="img" aria-label="Holograph colophon for {author}">
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="520" height="128" viewBox="0 0 520 128" role="img" aria-label="Holograph verification card for {author}">
   <rect x="0.5" y="0.5" width="519" height="127" fill="{surface}" stroke="{border}" stroke-width="1"/>
   <rect x="16" y="18" width="8" height="8" fill="{ink}"/>
   <text x="32" y="26" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="{ink}">{top_summary}</text>
@@ -2524,7 +2524,7 @@ mod tests {
         let v = verify_commit(&dir, "HEAD").unwrap();
         assert_eq!(v["verified"], Value::Bool(true));
 
-        // Verify static SVG colophon card renders cleanly in light and dark modes
+        // Verify static SVG card renders cleanly in light and dark modes
         let svg_light = render_badge_svg_from_commit(&dir, "HEAD", false).unwrap();
         assert!(svg_light.starts_with("<svg "));
         assert!(svg_light.contains("Exact Bytes"));

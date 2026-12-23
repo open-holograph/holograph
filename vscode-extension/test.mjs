@@ -145,7 +145,7 @@ assert.equal(ext.getLastState().sealed, true);
 assert.equal(ext.getLastState().checkpoints.length, 3);
 assert.equal(ext.statusBar.text, "$(pass-filled) Holograph: Sealed (3)");
 
-// 5. Export .proof.md and static monochrome SVG colophon card
+// 5. Export .proof.md and static monochrome SVG verification card
 await ext.commands["holograph.export"]();
 const proofPath = path.join(repoDir, "essay.proof.md");
 assert.ok(fs.existsSync(proofPath), "essay.proof.md should be exported");

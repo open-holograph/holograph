@@ -1,6 +1,6 @@
 /**
  * holograph-widget.js - Zero-dependency Holograph-Norm-v1, Holograph-Merkle-v1,
- * Holograph-Sign-v1 (Ed25519 WebCrypto), and Shadow DOM colophon verifier.
+ * Holograph-Sign-v1 (Ed25519 WebCrypto), and Shadow DOM verification widget.
  *
  * Discovery modes:
  *   1. <div data-holograph="./essay.proof.md"></div>

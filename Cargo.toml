@@ -3,7 +3,7 @@ name = "holograph"
 version = "1.3.0"
 edition = "2021"
 license = "MIT"
-description = "Lean voluntary proof-of-composition colophon for human-authored prose (Ed25519 + Git + drand/RFC 3161)"
+description = "Open voluntary proof-of-composition standard for human-authored text (Ed25519 + Git + drand/RFC 3161)"
 
 [dependencies]
 anyhow = "1"
