@@ -33,12 +33,14 @@ cargo install --path .
 ## 5-Command Workflow
 
 ```bash
-git holograph init --ssh --domain yourdomain.com         # reuse ~/.ssh/id_ed25519 (zero new keys!) or omit --ssh
+git holograph init --ssh --domain yourdomain.com         # reuse ~/.ssh/id_ed25519 (zero new keys) or omit --ssh
 git holograph watch essay.md --anchor-secs 300           # write in Vim, VS Code, Obsidian (non-blocking UTC anchors)
 git holograph seal essay.md -m "First draft"             # 100% offline seal (add --timestamp for RFC 3161 TSA)
-git holograph verify essay.proof.md --check-domain       # verify commit (HEAD) or .proof.md (+ optional --github <user>)
 git holograph export HEAD > essay.proof.md               # export portable .proof.md
+git holograph verify essay.proof.md --check-domain       # verify commit (HEAD) or .proof.md (+ optional --github <user>)
 ```
+
+**SSH key reuse note:** Reusing an Ed25519 SSH key is cryptographically safe because every `Holograph-Sign-v1` signature is strictly domain-separated with the `holograph-sign-v1\n` prefix and cannot be replayed as an SSH login handshake or `SSHSIG` commit signature. Currently `--ssh` reads unencrypted OpenSSH Ed25519 keys; if your `~/.ssh/id_ed25519` is passphrase-protected, either run plain `git holograph init` for a dedicated repo key or point `--ssh` at a dedicated unencrypted signing key (e.g. `~/.ssh/holograph_ed25519`).
 
 Additional utilities:
 - `git holograph log [HEAD | essay.md]` prints the drafting timeline and cadence sparkline directly in your terminal.
@@ -68,7 +70,7 @@ git holograph push origin --set-url git@github.com:you/writing.git
 
 ### GitHub Actions PR Verification
 
-Verify sealed essays automatically on pull requests against the author's GitHub SSH key and live `drand` beacons:
+Verify sealed essays automatically on pull requests against the PR author's GitHub SSH key and live `drand` beacons:
 
 ```yaml
 name: Verify Holograph
@@ -78,9 +80,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - run: git fetch origin 'refs/compose-sealed/*:refs/compose-sealed/*'
       - run: curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh | sh
-      - run: git holograph verify HEAD --github ${{ github.actor }} --check-time
+      - run: git holograph verify HEAD --github ${{ github.event.pull_request.user.login }} --check-time
 ```
 
 ---
@@ -109,9 +113,10 @@ Verification displays clear status pills (**Exact Bytes** / **Canonical Match** 
 
 ---
 
-## Specification, Browser Extension & Playground
+## Specification, Extensions & Playground
 
 - **[`SPEC.md`](SPEC.md):** Tool-agnostic `holograph-proof-v1` specification (`Holograph-Norm-v1`, `Holograph-Merkle-v1`, `Holograph-Sign-v1`, domain-bound identity, RSS/Atom embedding, and C2PA 2.4/2.5 custom assertion mapping). Any developer can build a compliant verifier in under 200 lines of code.
+- **[`vscode-extension/`](vscode-extension/README.md):** Zero-dependency VS Code extension that records save checkpoints automatically in the background, shows a monochrome save counter in the status bar, and lets you seal, inspect cadence logs, export `.proof.md`, and push to GitHub without touching the terminal.
 - **[`extension/`](extension/README.md):** Zero-dependency Manifest V3 Chrome/Firefox extension that detects `<link rel="holograph-proof">` passively on any page, lights up a toolbar badge, and verifies the live DOM independently of the host website.
 - **[`sav.phd/seal`](https://sav.phd/seal/)** & **[`playground/index.html`](playground/index.html):** Zero-install browser demo. Draft paragraphs, watch live RFC 6962 paragraph Merkle hashes and the save-cadence seismograph update, seal with an ephemeral browser Ed25519 key, and edit the Published HTML pane to see `Canonical Match`, `Partial Match`, and `Single-shot` in real time.
 - **Cross-language tests:** Shared edge-case fixtures in [`tests/vectors/vectors.json`](tests/vectors/vectors.json) are verified byte-identically by `cargo test` and `node tests/test_vectors.mjs`.

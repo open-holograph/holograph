@@ -146,7 +146,7 @@ Offline gaps (checkpoints without anchors between anchored checkpoints) are vali
 - **Detached HTML Discovery:** `<link rel="holograph-proof" href="./essay.proof.md">` (or `.json`).
 - **Static Verifier URL (for script-stripping platforms):** `https://<verifier>/#article=<encoded-article-url>&proof=<encoded-proof-url>`.
 - **Domain-Bound Identity (`/.well-known/holograph.json`):** Authors MAY include an optional `author.domain` (e.g. `"sav.phd"`) and publish their Ed25519 public key JSON (`spec`, `name`, `domain`, `pubkey_id`, `pubkey_ed25519`) at `https://<domain>/.well-known/holograph.json`. Verifiers that fetch this endpoint and confirm an exact match on both `pubkey_ed25519` and `pubkey_id` MAY display `Signed by <domain>`.
-- **OpenSSH / GitHub Key Interoperability:** Standard 32-byte Ed25519 keys from `~/.ssh/id_ed25519` map 1-to-1 to `pubkey_ed25519` and can be cross-checked directly against `https://github.com/<user>.keys`.
+- **OpenSSH / GitHub Key Interoperability:** Standard 32-byte Ed25519 keys from `~/.ssh/id_ed25519` map 1-to-1 to `pubkey_ed25519` and can be cross-checked directly against `https://github.com/<user>.keys`. Reusing an SSH Ed25519 key is cryptographically domain-separated because `Holograph-Sign-v1` signatures always sign a preimage beginning with the literal `holograph-sign-v1\n` prefix and cannot be replayed as SSH authentication handshakes or `SSHSIG` signatures.
 
 ### 2.3 RSS & Atom Feed Embedding
 Publishers SHOULD expose `.proof.md` artifacts directly inside RSS 2.0 and Atom 1.0 feeds so aggregators and feed readers can verify and badge human-drafted posts automatically.

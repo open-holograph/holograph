@@ -1,0 +1,94 @@
+{
+  "name": "git-holograph",
+  "displayName": "Git Holograph",
+  "description": "Zero-friction proof-of-composition for Markdown in VS Code. Silently logs save checkpoints to Git, shows save cadence in the status bar, and seals with Ed25519.",
+  "version": "1.2.0",
+  "publisher": "trsav",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trsav/git-holograph"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "SCM Providers"
+  ],
+  "keywords": [
+    "markdown",
+    "writing",
+    "git",
+    "provenance",
+    "ed25519",
+    "holograph"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown",
+    "workspaceContains:.git/compose/**"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitHolograph.menu",
+        "title": "Git Holograph: Open Menu"
+      },
+      {
+        "command": "gitHolograph.init",
+        "title": "Git Holograph: Initialize Repository"
+      },
+      {
+        "command": "gitHolograph.seal",
+        "title": "Git Holograph: Seal Current File"
+      },
+      {
+        "command": "gitHolograph.log",
+        "title": "Git Holograph: Show Drafting Cadence Log"
+      },
+      {
+        "command": "gitHolograph.push",
+        "title": "Git Holograph: Push Sealed Proofs to Remote"
+      },
+      {
+        "command": "gitHolograph.export",
+        "title": "Git Holograph: Export .proof.md"
+      },
+      {
+        "command": "gitHolograph.verify",
+        "title": "Git Holograph: Verify Current File / HEAD"
+      },
+      {
+        "command": "gitHolograph.installHooks",
+        "title": "Git Holograph: Install Auto-Seal Git Hooks"
+      }
+    ],
+    "configuration": {
+      "title": "Git Holograph",
+      "properties": {
+        "gitHolograph.binaryPath": {
+          "type": "string",
+          "default": "git-holograph",
+          "description": "Path to the git-holograph CLI binary."
+        },
+        "gitHolograph.autoCheckpointOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically record a non-blocking save checkpoint into .git/objects/ whenever a Markdown file is saved in an initialized repository."
+        },
+        "gitHolograph.anchorIntervalSecs": {
+          "type": "number",
+          "default": 300,
+          "minimum": 0,
+          "description": "Attach a public drand randomness pulse at most once every N seconds while saving (0 = 100% offline)."
+        },
+        "gitHolograph.tsaUrl": {
+          "type": "string",
+          "default": "https://freetsa.org/tsr",
+          "description": "RFC 3161 Timestamp Authority URL used when sealing with a UTC timestamp."
+        }
+      }
+    }
+  }
+}
