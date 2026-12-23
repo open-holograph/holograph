@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 *.pem
+!certs/*.pem
 *.sk
 *.pk
 .DS_Store
