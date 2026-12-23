@@ -3,7 +3,7 @@
   "displayName": "Git Holograph",
   "description": "Zero-friction proof-of-composition for Markdown in VS Code. Silently logs save checkpoints to Git, shows save cadence in the status bar, and seals with Ed25519.",
   "version": "1.2.0",
-  "publisher": "trsav",
+  "publisher": "TomSavage",
   "license": "MIT",
   "icon": "icon.png",
   "galleryBanner": {

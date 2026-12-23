@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/trsav/git-holograph/main/install.sh
 
 ### Option 1: Symlink into `~/.vscode/extensions/` (fastest)
 ```bash
-ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/trsav.git-holograph-1.2.0
+ln -s "$(pwd)/vscode-extension" ~/.vscode/extensions/TomSavage.git-holograph-1.2.0
 ```
 Reload VS Code (`Developer: Reload Window`).
 
