@@ -1,8 +1,8 @@
 {
   "name": "git-holograph",
   "displayName": "Git Holograph",
-  "description": "Zero-friction proof-of-composition for Markdown in VS Code. Silently logs save checkpoints to Git, shows save cadence in the status bar, and seals with Ed25519.",
-  "version": "1.2.1",
+  "description": "One-click proof-of-composition for Markdown in VS Code. Live cadence seismograph sidebar, automatic background checkpoints in Git, and Ed25519 sealing.",
+  "version": "1.2.2",
   "publisher": "TomSavage",
   "license": "MIT",
   "icon": "icon.png",
@@ -31,22 +31,42 @@
   ],
   "activationEvents": [
     "onLanguage:markdown",
+    "onView:gitHolograph.panel",
     "workspaceContains:.git/compose/**"
   ],
   "main": "./extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitHolograph",
+          "title": "Git Holograph",
+          "icon": "activity-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitHolograph": [
+        {
+          "type": "webview",
+          "id": "gitHolograph.panel",
+          "name": "Composition"
+        }
+      ]
+    },
     "commands": [
       {
-        "command": "gitHolograph.menu",
-        "title": "Git Holograph: Open Menu"
+        "command": "gitHolograph.openPanel",
+        "title": "Git Holograph: Open Panel"
       },
       {
         "command": "gitHolograph.init",
-        "title": "Git Holograph: Initialize Repository"
+        "title": "Git Holograph: Start Recording (Initialize)"
       },
       {
         "command": "gitHolograph.seal",
-        "title": "Git Holograph: Seal Current File"
+        "title": "Git Holograph: Seal Current File",
+        "icon": "$(verified)"
       },
       {
         "command": "gitHolograph.log",
@@ -69,6 +89,15 @@
         "title": "Git Holograph: Install Auto-Seal Git Hooks"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "gitHolograph.seal",
+          "when": "editorLangId == markdown",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Git Holograph",
       "properties": {
@@ -82,11 +111,26 @@
           "default": true,
           "description": "Automatically record a non-blocking save checkpoint into .git/objects/ whenever a Markdown file is saved in an initialized repository."
         },
+        "gitHolograph.autoTimestampOnSeal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically attach an RFC 3161 UTC timestamp when sealing (silently falls back to offline seal if unreachable)."
+        },
+        "gitHolograph.autoExportOnSeal": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically write a portable <file>.proof.md alongside the file every time you seal."
+        },
         "gitHolograph.anchorIntervalSecs": {
           "type": "number",
           "default": 300,
           "minimum": 0,
           "description": "Attach a public drand randomness pulse at most once every N seconds while saving (0 = 100% offline)."
+        },
+        "gitHolograph.domain": {
+          "type": "string",
+          "default": "",
+          "description": "Optional domain serving /.well-known/holograph.json (e.g. yourdomain.com), applied automatically on Init."
         },
         "gitHolograph.tsaUrl": {
           "type": "string",

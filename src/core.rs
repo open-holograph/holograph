@@ -642,9 +642,17 @@ pub fn load_chain(repo: &Path, head_sha: &str) -> Result<Vec<(String, Checkpoint
         let mut nl = [0u8; 1];
         let _ = reader.read_exact(&mut nl);
 
-        let cp = parse_checkpoint_object(&obj_type, &bytes)?;
-        cur = cp.parent.clone();
-        chain.push((sha, cp));
+        match parse_checkpoint_object(&obj_type, &bytes) {
+            Ok(cp) => {
+                cur = cp.parent.clone();
+                chain.push((sha, cp));
+            }
+            Err(_) if !chain.is_empty() => {
+                // Gracefully stop if an older legacy v0.1 blob sits beneath v1 checkpoints
+                break;
+            }
+            Err(e) => return Err(e),
+        }
     }
     drop(stdin);
     let _ = child.wait();
@@ -705,10 +713,16 @@ pub fn record_checkpoint(
         drand_randomness.as_deref(),
     );
 
+    let valid_parent_sha = if prev_cp.is_some() {
+        parent_sha.clone()
+    } else {
+        None
+    };
+
     let cp = Checkpoint {
         kind: "holograph-checkpoint/1".to_string(),
         seq,
-        parent: parent_sha.clone(),
+        parent: valid_parent_sha.clone(),
         ts_ms,
         ts_utc: ts_utc.clone(),
         text_sha256,
@@ -736,8 +750,8 @@ pub fn record_checkpoint(
     );
     let author = default_author(repo);
     let email = default_email(repo);
-    let git_parent = if parent_is_commit {
-        parent_sha.as_deref()
+    let git_parent = if prev_cp.is_some() && parent_is_commit {
+        valid_parent_sha.as_deref()
     } else {
         None
     };
@@ -2331,6 +2345,34 @@ mod tests {
         uninstall_hooks(&dir).unwrap();
         assert!(!dir.join(".git/hooks/prepare-commit-msg").exists());
         assert!(!dir.join(".git/hooks/post-commit").exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_legacy_v01_blob_does_not_break_v1_checkpoint_or_seal() {
+        let dir = std::env::temp_dir().join(format!("holograph-legacy-v01-{}", now_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        init_repo(&dir, "tom", "tom@sav.phd").unwrap();
+        run_git(&["config", "commit.gpgsign", "false"], &dir, None).unwrap();
+
+        // Plant a legacy v0.1 compose-chunk blob at refs/compose/essay.md
+        let legacy_blob = hash_object_write(
+            &dir,
+            br#"{"events":[],"parent":null,"server_ts_ms":1700000000000,"type":"compose-chunk/0.1"}"#,
+        )
+        .unwrap();
+        run_git(&["update-ref", "refs/compose/essay.md", &legacy_blob], &dir, None).unwrap();
+
+        fs::write(dir.join("essay.md"), "Fresh draft over legacy ref.\n").unwrap();
+        let (_, cp) = record_checkpoint(&dir, "essay.md", None, None).unwrap().unwrap();
+        assert_eq!(cp.seq, 0);
+        assert!(cp.parent.is_none(), "must not chain onto legacy v0.1 blob");
+
+        let proof = seal_file(&dir, "essay.md", "Seal cleanly", "tom", None).unwrap();
+        assert_eq!(proof.process.checkpoints.len(), 1);
+        let v = verify_commit(&dir, "HEAD").unwrap();
+        assert_eq!(v["verified"], Value::Bool(true));
 
         let _ = fs::remove_dir_all(&dir);
     }

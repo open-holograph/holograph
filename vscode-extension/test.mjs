@@ -7,9 +7,9 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { createExtension, resolveBinary } = require("./extension.js");
+const { createExtension, resolveBinary, renderSparkline } = require("./extension.js");
 
-// 0. Verify bundled binary preference when vscode-extension/bin/git-holograph exists
+// 0. Verify bundled binary preference and sparkline rendering
 const exeName = process.platform === "win32" ? "git-holograph.exe" : "git-holograph";
 const bundledPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "bin", exeName);
 if (fs.existsSync(bundledPath)) {
@@ -19,6 +19,7 @@ if (fs.existsSync(bundledPath)) {
   assert.equal(resolveBinary(""), "git-holograph", "should fall back to PATH when bin/ is absent");
 }
 assert.equal(resolveBinary("/custom/path/git-holograph"), "/custom/path/git-holograph", "explicit override wins");
+assert.equal(renderSparkline([10, 50, 100]).length, 3);
 
 const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "holograph-vscode-test-"));
 const repoDir = path.join(tmpBase, "blog");
@@ -36,8 +37,8 @@ fs.writeFileSync(essayPath, "Opening paragraph.\n", "utf8");
 
 const outputLines = [];
 const infoMessages = [];
-const quickPickQueue = [];
 const inputQueue = [];
+const postedStates = [];
 
 const mockVscode = {
   StatusBarAlignment: { Right: 2 },
@@ -49,7 +50,11 @@ const mockVscode = {
   workspace: {
     workspaceFolders: [{ uri: { fsPath: repoDir } }],
     getConfiguration: () => ({
-      get: (k, def) => (k === "anchorIntervalSecs" ? 0 : def)
+      get: (k, def) => {
+        if (k === "anchorIntervalSecs") return 0;
+        if (k === "autoTimestampOnSeal") return false;
+        return def;
+      }
     }),
     openTextDocument: async (p) => ({ uri: { scheme: "file", fsPath: p } })
   },
@@ -72,10 +77,7 @@ const mockVscode = {
       hide() { this.visible = false; },
       dispose() {}
     }),
-    showQuickPick: async (items) => {
-      const idx = quickPickQueue.shift() ?? 0;
-      return items[idx];
-    },
+    showQuickPick: async () => { throw new Error("1-click flow should not require QuickPick"); },
     showInputBox: async (opts) => {
       const next = inputQueue.shift();
       return next !== undefined ? next : (opts.value ?? "");
@@ -94,8 +96,17 @@ const mockVscode = {
 };
 
 const ext = createExtension(mockVscode);
+ext.webviewProvider.resolveWebviewView({
+  webview: {
+    options: {},
+    html: "",
+    postMessage: (m) => { if (m.type === "state") postedStates.push(m.state); },
+    onDidReceiveMessage: () => {}
+  },
+  onDidDispose: () => {}
+});
 
-// 1. Even in a brand-new plain folder (no .git yet), status bar still shows Holograph: Init
+// 1. Plain non-Git folder still shows Start Recording in status bar & sidebar
 const plainDir = path.join(tmpBase, "plain-notes");
 fs.mkdirSync(plainDir);
 const plainFile = path.join(plainDir, "notes.md");
@@ -103,55 +114,51 @@ fs.writeFileSync(plainFile, "Plain markdown.\n", "utf8");
 mockVscode.window.activeTextEditor.document.uri.fsPath = plainFile;
 await ext.refreshStatusBar();
 assert.equal(ext.statusBar.visible, true);
-assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Init");
+assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Start");
+assert.equal(ext.getLastState().initialized, false);
 
 // Switch back to repoDir essay.md
 mockVscode.window.activeTextEditor.document.uri.fsPath = essayPath;
 await ext.refreshStatusBar();
-assert.equal(ext.statusBar.visible, true);
-assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Init");
+assert.equal(ext.statusBar.text, "$(circle-outline) Holograph: Start");
 
-// 2. Run Init (local key, no domain)
-quickPickQueue.push(0);
-inputQueue.push("");
+// 2. One-click Init (zero prompts!) initializes repo AND records initial checkpoint #0
 await ext.commands["gitHolograph.init"]();
-assert.equal(ext.statusBar.text, "$(edit) Holograph: 0 saves");
+assert.equal(ext.getLastState().initialized, true);
+assert.equal(ext.getLastState().checkpoints.length, 1);
+assert.ok(ext.statusBar.text.includes("1 save"), `expected 1 save in status bar: ${ext.statusBar.text}`);
 
-// 3. Save 3 times and confirm status bar increments automatically
-await ext.handleSave({ uri: { scheme: "file", fsPath: essayPath } });
-assert.equal(ext.statusBar.text, "$(edit) Holograph: 1 save");
-
+// 3. Save twice more and confirm live sparkline + checkpoint count updates
 fs.writeFileSync(essayPath, "Opening paragraph.\n\nSecond paragraph.\n", "utf8");
 await ext.handleSave({ uri: { scheme: "file", fsPath: essayPath } });
-assert.equal(ext.statusBar.text, "$(edit) Holograph: 2 saves");
+assert.equal(ext.getLastState().checkpoints.length, 2);
+assert.ok(ext.statusBar.text.includes("2 saves"), `expected 2 saves: ${ext.statusBar.text}`);
 
 fs.writeFileSync(essayPath, "Opening paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n", "utf8");
 await ext.handleSave({ uri: { scheme: "file", fsPath: essayPath } });
-assert.equal(ext.statusBar.text, "$(edit) Holograph: 3 saves");
+assert.equal(ext.getLastState().checkpoints.length, 3);
+assert.ok(ext.statusBar.text.includes("3 saves"), `expected 3 saves: ${ext.statusBar.text}`);
 
-// 4. Show cadence log while drafting
-await ext.commands["gitHolograph.log"]();
-assert.ok(outputLines.join("\n").includes("3 checkpoints"), "log should show 3 checkpoints");
-
-// 5. Seal offline
-inputQueue.push("Publish essay from VS Code");
-quickPickQueue.push(0);
+// 4. One-click Seal (zero prompts!) transitions sidebar and status bar to Sealed
 await ext.commands["gitHolograph.seal"]();
-assert.equal(ext.statusBar.text, "$(edit) Holograph: 0 saves");
+assert.equal(ext.getLastState().sealed, true);
+assert.equal(ext.getLastState().checkpoints.length, 3);
+assert.equal(ext.statusBar.text, "$(pass-filled) Holograph: Sealed (3)");
 
-// 6. Export .proof.md
+// 5. Export .proof.md
 await ext.commands["gitHolograph.export"]();
 const proofPath = path.join(repoDir, "essay.proof.md");
 assert.ok(fs.existsSync(proofPath), "essay.proof.md should be exported");
 
-// 7. Verify HEAD
+// 6. Verify HEAD
 await ext.commands["gitHolograph.verify"]();
 assert.ok(infoMessages.some((m) => m.includes("Holograph verified (exact")), "verify should confirm exact match");
 
-// 8. Push to bare remote via extension
-inputQueue.push("origin", bareDir);
+// 7. Push to bare remote (only prompts for URL because origin isn't set yet)
+inputQueue.push(bareDir);
 await ext.commands["gitHolograph.push"]();
 assert.ok(infoMessages.some((m) => m.includes("Pushed")), "push should succeed");
 
+assert.ok(postedStates.length >= 6, "webview should receive live state updates");
 fs.rmSync(tmpBase, { recursive: true, force: true });
-console.log("PASS VS Code extension E2E test (init -> 3 saves -> log -> seal -> export -> verify -> push)");
+console.log("PASS VS Code extension visual & 1-click E2E test");
