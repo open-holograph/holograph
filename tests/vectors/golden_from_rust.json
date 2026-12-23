@@ -63,6 +63,18 @@
       ],
       "canonical_sha256": "bc014b49a4ae0d66b5c931396d10d3f949161f0171eda46f08d5028b98c55548",
       "merkle_root": "a26e5102e080e18d4bd6389ebd9fb1cfd604a41b5483d4bf92206ebeb7389977"
+    },
+    "yaml_frontmatter": {
+      "block_hashes": [
+        "1da6bb237dd78781b301d9dd5a36ace4bf22e8fdcbdde54c1281e533a8de1851",
+        "f1bb328539bfb928bf9626cfd0a9a06a43da970be7e3226bf0a1c0a48cb4179f"
+      ],
+      "blocks": [
+        "First paragraph after frontmatter.",
+        "Second paragraph."
+      ],
+      "canonical_sha256": "d8e87fdb1ffb6d5d1653a5f0448434ac777e90ee475c4e82dab0b5220b8ffcc0",
+      "merkle_root": "c013abaa76f4008dcca377725d2e1d22e12bab1bd780714d93bc9bac11a67c0a"
     }
   },
   "signed_proof": {

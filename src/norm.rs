@@ -62,9 +62,31 @@ pub fn normalize_block(input: &str) -> String {
     out
 }
 
+/// Strip leading YAML frontmatter (`---\n...\n---\n` or CRLF equivalent) so
+/// Obsidian, Hugo, Astro, Jekyll, and Eleventy drafts match their published HTML.
+pub fn strip_yaml_frontmatter(md: &str) -> &str {
+    let rest = if let Some(r) = md.strip_prefix("---\r\n") {
+        r
+    } else if let Some(r) = md.strip_prefix("---\n") {
+        r
+    } else {
+        return md;
+    };
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+        offset += line.len();
+        if trimmed == "---" || trimmed == "..." {
+            return &rest[offset..];
+        }
+    }
+    md
+}
+
 /// Extract ordered visible text blocks from Markdown AST using pulldown-cmark.
 /// Matches the DOM block-extraction rules of Holograph-Norm-v1.
 pub fn extract_blocks_markdown(md: &str) -> Vec<String> {
+    let md = strip_yaml_frontmatter(md);
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     let parser = Parser::new_ext(md, opts);

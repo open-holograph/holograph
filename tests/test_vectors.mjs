@@ -125,7 +125,32 @@ if (fs.existsSync(goldenPath)) {
   assert.equal(exactRes.ok, true);
   assert.equal(exactRes.content_pill, "Exact Bytes");
   assert.equal(exactRes.identity_pill, "Ed25519 Author Key");
-  assert.ok(exactRes.time_pill.startsWith("UTC Sandwich · 1h 4m"), exactRes.time_pill);
+  // Derived from signed drand_first (4918201) -> drand_last (4918205) * 30s = 120s = 2m (ignores unsigned elapsed_secs=3862!)
+  assert.ok(exactRes.time_pill.startsWith("UTC Sandwich · 2m"), exactRes.time_pill);
+
+  // Bug 4 + Bug 5 regression: CRLF + smart-quoted Markdown rawText falls back cleanly to Canonical Match
+  const crlfSmartMd = vectors.cases[0].markdown
+    .replace(/\n/g, "\r\n")
+    .replace('"hello"', "\u201chello\u201d")
+    .replace("'", "\u2019");
+  const mdCanonRes = await Core.verifyDocument(golden.signed_proof, {
+    rawText: crlfSmartMd,
+    checkDrand: false
+  });
+  assert.equal(mdCanonRes.ok, true);
+  assert.equal(mdCanonRes.content_pill, "Canonical Match");
+
+  // Bug 5 regression: CRLF .proof.md delimiter parses cleanly
+  const crlfProofMd = crlfSmartMd + `\r\n\r\n---\r\n<!-- ${Core.SPEC}\r\n` + JSON.stringify(golden.signed_proof) + "\r\n-->\r\n";
+  const parsedCrlf = Core.parseProofText(crlfProofMd);
+  assert.ok(parsedCrlf.proof && parsedCrlf.proof.spec === Core.SPEC);
+
+  // Bug 1 regression: escapeHtml neutralizes XSS payloads
+  assert.equal(Core.escapeHtml('<img src=x onerror=alert(1)>'), "&lt;img src=x onerror=alert(1)&gt;");
+
+  // Bug 3 regression: JS extractBlocksFromMarkdown strips YAML frontmatter identically to Rust
+  const yamlCase = vectors.cases.find((c) => c.name === "yaml_frontmatter");
+  assert.deepEqual(Core.extractBlocksFromMarkdown(yamlCase.markdown), yamlCase.expected_blocks);
 
   // Forged drand round/randomness must be caught and rejected!
   const forgedDrandRes = await Core.verifyDocument(golden.signed_proof, {

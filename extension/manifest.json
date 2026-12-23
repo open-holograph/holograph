@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "git-holograph verifier",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Independent zero-trust browser verifier for holograph-proof-v1 human-authored prose.",
   "permissions": ["activeTab"],
   "action": {

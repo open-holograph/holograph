@@ -585,8 +585,11 @@ pub fn record_checkpoint(
 
     let ref_name = ref_name_for_file(rel_path);
     let parent_sha = get_ref(repo, &ref_name);
-    let prev_cp = match &parent_sha {
-        Some(sha) => load_chain(repo, sha)?.into_iter().last().map(|(_, c)| c),
+    // O(1): read only the single HEAD checkpoint blob rather than traversing the entire chain
+    let prev_cp: Option<Checkpoint> = match &parent_sha {
+        Some(sha) => run_git(&["cat-file", "-p", sha], repo, None)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Checkpoint>(&b).ok()),
         None => None,
     };
 
@@ -1022,6 +1025,18 @@ pub fn seal_file(
         Holograph-Signature: {sig_b64}\n"
     );
     run_git(&["commit", "--allow-empty", "-m", &commit_msg], repo, None)?;
+    // Preserve sealed chain under refs/compose-sealed/<commit> (safe from git gc) and reset working ref
+    if let Ok(csha_bytes) = run_git(&["rev-parse", "HEAD"], repo, None) {
+        let csha = String::from_utf8_lossy(&csha_bytes).trim().to_string();
+        if !csha.is_empty() {
+            let _ = run_git(
+                &["update-ref", &format!("refs/compose-sealed/{csha}"), &head_sha],
+                repo,
+                None,
+            );
+        }
+    }
+    let _ = run_git(&["update-ref", "-d", &ref_name], repo, None);
     clear_tsa_map(repo, rel_path);
     Ok(proof)
 }
@@ -1078,10 +1093,35 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
     let mut drand_first: Option<u64> = None;
     let mut drand_last: Option<u64> = None;
     let mut drand_monotonic = true;
+    let mut checkpoints_ordered = true;
+    let mut prev_seq: Option<usize> = None;
+    let mut prev_ts: Option<chrono::DateTime<chrono::FixedOffset>> = None;
+    let sealed_dt = chrono::DateTime::parse_from_rfc3339(&proof.process.sealed_utc).ok();
     let mut tsa_ok = true;
     let mut tsa_times: Vec<String> = Vec::new();
     let mut anchored_checkpoints = 0usize;
     for cp in &proof.process.checkpoints {
+        if let Some(ps) = prev_seq {
+            if cp.seq <= ps {
+                checkpoints_ordered = false;
+            }
+        }
+        prev_seq = Some(cp.seq);
+        if let Some(ts_str) = &cp.ts_utc {
+            if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(ts_str) {
+                if let Some(pdt) = prev_ts {
+                    if dt < pdt {
+                        checkpoints_ordered = false;
+                    }
+                }
+                if let Some(sdt) = sealed_dt {
+                    if dt > sdt + chrono::Duration::seconds(5) {
+                        checkpoints_ordered = false;
+                    }
+                }
+                prev_ts = Some(dt);
+            }
+        }
         let mut has_anchor = false;
         if let Some(r) = cp.drand_round {
             has_anchor = true;
@@ -1155,7 +1195,7 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
     let content_ok = matches!(match_level, "exact" | "canonical" | "proof_only");
     let total_checkpoints = proof.process.checkpoints.len();
     let has_offline_gap = anchored_checkpoints > 0 && anchored_checkpoints < total_checkpoints;
-    let anchored_span_secs = match (tsa_times.first(), tsa_times.last()) {
+    let tsa_span_secs = match (tsa_times.first(), tsa_times.last()) {
         (Some(a), Some(b)) if a != b => {
             let pa = chrono::DateTime::parse_from_rfc3339(a).ok();
             let pb = chrono::DateTime::parse_from_rfc3339(b).ok();
@@ -1166,9 +1206,39 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         }
         _ => None,
     };
-    let elapsed = proof.process.elapsed_secs.max(0);
-    let single_shot =
-        total_checkpoints <= 1 || (total_checkpoints <= 2 && elapsed < 10 && anchored_checkpoints == 0);
+    // Verified drand span uses signed drand_first/drand_last (30s period on api.drand.sh default chain)
+    let drand_span_secs = match (drand_first, drand_last) {
+        (Some(a), Some(b)) if b >= a => Some(((b - a) as i64) * 30),
+        _ => None,
+    };
+    let anchored_span_secs = match (tsa_span_secs, drand_span_secs) {
+        (Some(t), Some(d)) => Some(t.max(d)),
+        (Some(t), None) => Some(t),
+        (None, Some(d)) => Some(d),
+        (None, None) => None,
+    };
+    // For offline seals, derive elapsed from checkpoint timestamps (clamped to sealed_utc) rather than trusting raw elapsed_secs
+    let derived_offline_elapsed = match (
+        proof
+            .process
+            .checkpoints
+            .first()
+            .and_then(|c| c.ts_utc.as_deref())
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()),
+        proof
+            .process
+            .checkpoints
+            .last()
+            .and_then(|c| c.ts_utc.as_deref())
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .or(sealed_dt),
+    ) {
+        (Some(a), Some(b)) => (b - a).num_seconds().max(0),
+        _ => proof.process.elapsed_secs.max(0),
+    };
+    let effective_elapsed = anchored_span_secs.unwrap_or(derived_offline_elapsed);
+    let single_shot = total_checkpoints <= 1
+        || (total_checkpoints <= 2 && effective_elapsed < 10 && anchored_checkpoints == 0);
     let total_added: usize = proof
         .process
         .checkpoints
@@ -1196,11 +1266,11 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
     };
 
     let time_label = if single_shot {
-        format!("Single-shot · {}", fmt_span(elapsed))
+        format!("Single-shot · {}", fmt_span(effective_elapsed))
     } else if anchored_checkpoints == 0 {
         format!(
             "Offline · {} ({} saves{})",
-            fmt_span(elapsed),
+            fmt_span(effective_elapsed),
             total_checkpoints,
             if bulk_insert { ", bulk insert" } else { "" }
         )
@@ -1214,14 +1284,14 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         }
         format!(
             "UTC Sandwich · {} ({})",
-            fmt_span(anchored_span_secs.unwrap_or(elapsed)),
+            fmt_span(anchored_span_secs.unwrap_or(0)),
             notes.join(", ")
         )
     };
 
     Ok(serde_json::json!({
         "has_proof": true,
-        "verified": sig_ok && merkle_ok && content_ok && pubkey_id_ok && drand_monotonic && tsa_ok,
+        "verified": sig_ok && merkle_ok && content_ok && pubkey_id_ok && drand_monotonic && checkpoints_ordered && tsa_ok,
         "match_level": match_level,
         "sig_ok": sig_ok,
         "merkle_ok": merkle_ok,
@@ -1232,13 +1302,14 @@ pub fn verify_proof_struct(proof: &HolographProof, text_bytes: Option<&[u8]>) ->
         "pubkey_id_ok": pubkey_id_ok,
         "computed_pubkey_id": computed_id,
         "drand_monotonic": drand_monotonic,
+        "checkpoints_ordered": checkpoints_ordered,
         "drand_first": drand_first,
         "drand_last": drand_last,
         "tsa_ok": tsa_ok,
         "tsa_times": tsa_times,
         "time_summary": {
             "label": time_label,
-            "elapsed_secs": proof.process.elapsed_secs,
+            "elapsed_secs": effective_elapsed,
             "single_shot": single_shot,
             "bulk_insert": bulk_insert,
             "anchored_checkpoints": anchored_checkpoints,
@@ -1299,11 +1370,23 @@ pub fn export_proof_md(repo: &Path, commit_ref: &str) -> Result<String> {
 }
 
 pub fn verify_proof_md_content(content: &str) -> Result<Value> {
-    let marker = format!("\n\n---\n<!-- {SPEC_VERSION}\n");
-    let Some((text_part, rest)) = content.split_once(&marker) else {
+    let lf_marker = format!("\n\n---\n<!-- {SPEC_VERSION}\n");
+    let crlf_marker = format!("\r\n\r\n---\r\n<!-- {SPEC_VERSION}\r\n");
+    let (text_part, rest) = if let Some(pair) = content.split_once(&lf_marker) {
+        pair
+    } else if let Some(pair) = content.split_once(&crlf_marker) {
+        pair
+    } else {
         return Ok(serde_json::json!({ "has_proof": false }));
     };
-    let json_str = rest.split("\n-->").next().unwrap_or("").trim();
+    let json_str = rest
+        .split("\r\n-->")
+        .next()
+        .unwrap_or("")
+        .split("\n-->")
+        .next()
+        .unwrap_or("")
+        .trim();
     let proof: HolographProof = serde_json::from_str(json_str)?;
     verify_proof_struct(&proof, Some(text_part.as_bytes()))
 }
@@ -1451,6 +1534,20 @@ mod tests {
 
         let v = verify_commit(&repo, "HEAD").unwrap();
         assert_eq!(v["verified"], Value::Bool(true));
+
+        // Bug 6 regression: sealing resets working ref so reusing filename starts fresh at seq=0
+        fs::write(repo.join("post.md"), "Brand new essay.\n").unwrap();
+        let (_, fresh_cp) = record_checkpoint(&repo, "post.md", None, None).unwrap().unwrap();
+        assert_eq!(fresh_cp.seq, 0);
+
+        // Bug 5 regression: Windows CRLF .proof.md still parses and verifies as Canonical Match
+        let proof_lf = export_proof_md(&repo, "HEAD").unwrap();
+        let proof_crlf = proof_lf.replace('\n', "\r\n");
+        let v_crlf = verify_proof_md_content(&proof_crlf).unwrap();
+        assert_eq!(v_crlf["has_proof"], Value::Bool(true));
+        assert_eq!(v_crlf["verified"], Value::Bool(true));
+        assert_eq!(v_crlf["match_level"], "canonical");
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

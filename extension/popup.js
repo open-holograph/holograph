@@ -24,16 +24,17 @@
         return;
       }
 
+      const esc = Core.escapeHtml;
       bodyEl.innerHTML = `
         <div class="pills" style="margin-bottom:8px;">
-          <span class="pill strong">${res.content_pill}</span>
-          <span class="pill">${res.time_pill}</span>
-          <span class="pill">${res.identity_pill}</span>
+          <span class="pill strong">${esc(res.content_pill)}</span>
+          <span class="pill">${esc(res.time_pill)}</span>
+          <span class="pill">${esc(res.identity_pill)}</span>
         </div>
         <canvas id="seismo" width="312" height="40" style="margin-bottom:8px;"></canvas>
         <div class="meta">
-          <span><strong>${res.author_name}</strong> · ${res.short_id} · ${res.checkpoints.length} checkpoints</span>
-          <span>Sealed ${res.sealed_utc}</span>
+          <span><strong>${esc(res.author_name)}</strong> · ${esc(res.short_id)} · ${res.checkpoints.length} checkpoints</span>
+          <span>Sealed ${esc(res.sealed_utc)}</span>
         </div>
         ${res.modified_count > 0 ? `<button id="hlBtn" style="margin-top:8px;">Highlight ${res.modified_count} modified paragraph${res.modified_count === 1 ? "" : "s"}</button>` : ""}
       `;

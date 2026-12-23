@@ -45,6 +45,15 @@
       ]
     },
     {
+      "name": "yaml_frontmatter",
+      "markdown": "---\ntitle: My Essay\ndate: 2026-12-23\ntags:\n  - writing\n---\n\nFirst paragraph after frontmatter.\n\nSecond paragraph.\n",
+      "html": "<article><p>First paragraph after frontmatter.</p><p>Second paragraph.</p></article>",
+      "expected_blocks": [
+        "First paragraph after frontmatter.",
+        "Second paragraph."
+      ]
+    },
+    {
       "name": "empty_document",
       "markdown": "   \n\n---\n",
       "html": "<!-- empty --><hr><img src=\"a.png\" alt=\"x\">",

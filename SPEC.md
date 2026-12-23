@@ -14,6 +14,7 @@ Every compliant producer and verifier MUST implement the four components below.
 Publishing platforms routinely transform smart quotes, dashes, whitespace, and HTML markup. `Holograph-Norm-v1` maps both Markdown source and published HTML DOM into an identical ordered sequence of normalized text blocks.
 
 #### Block Extraction
+- **Strip frontmatter (Markdown):** Before parsing Markdown, strip any leading YAML frontmatter delimited by `---` lines (`---\n...\n---\n` or CRLF equivalent) so static-site and Obsidian drafts match their published HTML.
 - **Emit** ordered visible text blocks for paragraphs (`<p>`), headings (`<h1>` to `<h6>`), list items (`<li>`), blockquote paragraphs, and code blocks (`<pre><code>`).
 - If a `<blockquote>` or `<li>` contains multiple `<p>` elements or nested lists, emit each child block in document order.
 - **Drop** `<script>`, `<style>`, `<nav>`, `<footer>`, `<aside>`, `<figcaption>`, `<img>`, `<svg>`, `<hr>`, `<noscript>`, `<template>`, and comments.
