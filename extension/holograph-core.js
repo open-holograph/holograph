@@ -12,8 +12,12 @@
   "use strict";
 
   const SPEC = "holograph-proof-v1";
+  const SPEC_HW = "holograph-hw-v1";
   const NORM_VERSION = "Holograph-Norm-v1";
   const SIGN_PREIMAGE_VERSION = "Holograph-Sign-v1";
+  const HW_BLOOM_ALGO = "bloom-sha256-k7-m32768";
+  const HW_BLOOM_BYTES = 4096;
+  const HW_TRIGRAM_PREFIX = "holograph-trigram-v1:";
 
   const IGNORED_TAGS = new Set([
     "SCRIPT", "STYLE", "NAV", "FOOTER", "ASIDE", "FIGCAPTION",
@@ -652,6 +656,162 @@
     };
   }
 
+  // --- Optional Hardware Witness (holograph-hw-v1) Verification ---
+
+  function hwSigningPreimage(proof) {
+    const dev = proof.device || {};
+    const sess = proof.session || {};
+    const tf = sess.trigram_filter || {};
+    const usbId = String(dev.usb_keyboard || "0000:0000").trim().split(/\s+/)[0] || "0000:0000";
+    const drandFirst = sess.drand_first != null ? String(sess.drand_first) : "none";
+    const drandLast = sess.drand_last != null ? String(sess.drand_last) : "none";
+    return [
+      SPEC_HW,
+      `board=${dev.board || "rp2350-usb-a"}`,
+      `usb=${usbId}`,
+      `active_secs=${Number(sess.active_secs) || 0}`,
+      `elapsed_secs=${Number(sess.elapsed_secs) || 0}`,
+      `keys=${Number(sess.keys_pressed) || 0}`,
+      `backspaces=${Number(sess.backspaces) || 0}`,
+      `pastes=${Number(sess.paste_shortcuts) || 0}`,
+      `drand_first=${drandFirst}`,
+      `drand_last=${drandLast}`,
+      `bloom_algo=${tf.algo || HW_BLOOM_ALGO}`,
+      `trigrams=${Number(tf.trigrams_inserted) || 0}`,
+      `bloom_sha256=${tf.bloom_sha256 || ""}`
+    ].join("\n");
+  }
+
+  function extractTrigramsFromText(text) {
+    const blocks = extractBlocksFromMarkdown(text || "");
+    const joined = blocks.join(" ");
+    const cleaned = joined.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim();
+    if (!cleaned) return [];
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    const out = [];
+    for (let i = 0; i + 2 < words.length; i++) {
+      out.push([words[i], words[i + 1], words[i + 2]]);
+    }
+    return out;
+  }
+
+  async function buildTrigramBloom(trigrams) {
+    const bits = new Uint8Array(HW_BLOOM_BYTES);
+    for (const [w0, w1, w2] of trigrams) {
+      if (!w0 || !w1 || !w2) continue;
+      const h = await sha256Bytes(utf8Encoder.encode(`${HW_TRIGRAM_PREFIX}${w0} ${w1} ${w2}`));
+      const h1 = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+      const h2 = ((h[4] << 24) | (h[5] << 16) | (h[6] << 8) | h[7]) >>> 0;
+      for (let i = 0; i < 7; i++) {
+        const bit = ((h1 + Math.imul(i, h2)) >>> 0) & 0x7FFF;
+        bits[bit >>> 3] |= 1 << (bit & 7);
+      }
+    }
+    return bits;
+  }
+
+  async function testTrigramInBloom(bits, w0, w1, w2) {
+    if (!bits || bits.length !== HW_BLOOM_BYTES || !w0 || !w1 || !w2) return false;
+    const h = await sha256Bytes(utf8Encoder.encode(`${HW_TRIGRAM_PREFIX}${w0} ${w1} ${w2}`));
+    const h1 = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+    const h2 = ((h[4] << 24) | (h[5] << 16) | (h[6] << 8) | h[7]) >>> 0;
+    for (let i = 0; i < 7; i++) {
+      const bit = ((h1 + Math.imul(i, h2)) >>> 0) & 0x7FFF;
+      if ((bits[bit >>> 3] & (1 << (bit & 7))) === 0) return false;
+    }
+    return true;
+  }
+
+  function formatHwDuration(secs) {
+    const s = Math.max(0, Math.round(Number(secs) || 0));
+    if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+    if (s >= 60) return `${Math.floor(s / 60)}m`;
+    return `${s}s`;
+  }
+
+  async function verifyHardwareProof(proof, opts) {
+    const o = opts || {};
+    const dev = proof.device || {};
+    const sess = proof.session || {};
+    const tf = sess.trigram_filter || {};
+
+    let bits = null;
+    let bloomHashOk = false;
+    try {
+      bits = b64ToBytes(tf.bits_b64 || "");
+      if (bits.length === HW_BLOOM_BYTES) {
+        const computedBloomSha = toHex(await sha256Bytes(bits));
+        bloomHashOk = computedBloomSha === tf.bloom_sha256;
+      }
+    } catch {
+      bloomHashOk = false;
+    }
+
+    const preimage = hwSigningPreimage(proof);
+    let sigOk = false;
+    let ed25519Unsupported = false;
+    let pubkeyId = "";
+    try {
+      const pkBytes = b64ToBytes(dev.hw_pubkey_ed25519 || "");
+      const sigBytes = b64ToBytes(proof.hw_sig_b64 || "");
+      if (pkBytes.length === 32) {
+        pubkeyId = "sha256:" + toHex(await sha256Bytes(pkBytes));
+      }
+      if (pkBytes.length === 32 && sigBytes.length === 64) {
+        const key = await crypto.subtle.importKey("raw", pkBytes, { name: "Ed25519" }, false, ["verify"]);
+        sigOk = await crypto.subtle.verify({ name: "Ed25519" }, key, sigBytes, utf8Encoder.encode(preimage));
+      }
+    } catch (e) {
+      if (e && (e.name === "NotSupportedError" || /ed25519/i.test(String(e.message)))) {
+        ed25519Unsupported = true;
+      }
+    }
+
+    let textToCheck = null;
+    if (typeof o.rawText === "string" && o.rawText.trim()) {
+      textToCheck = o.rawText;
+    } else if (o.domRoot) {
+      textToCheck = extractBlocksFromDom(o.domRoot).map((b) => b.text).join("\n\n");
+    }
+
+    let matchedTrigrams = 0;
+    let totalTrigrams = 0;
+    let matchPct = null;
+    if (textToCheck && bits && bits.length === HW_BLOOM_BYTES) {
+      const trigrams = extractTrigramsFromText(textToCheck);
+      totalTrigrams = trigrams.length;
+      for (const [w0, w1, w2] of trigrams) {
+        if (await testTrigramInBloom(bits, w0, w1, w2)) matchedTrigrams++;
+      }
+      matchPct = totalTrigrams > 0 ? Math.round((matchedTrigrams / totalTrigrams) * 100) : null;
+    }
+
+    const activeLabel = `${formatHwDuration(sess.active_secs)} active`;
+    const ok = sigOk && bloomHashOk;
+    const pill = ed25519Unsupported
+      ? "Unsupported Browser (Ed25519)"
+      : !ok
+        ? "Invalid Hardware Proof"
+        : matchPct !== null
+          ? `Hardware Witness · ${matchPct}% trigrams typed · ${activeLabel}`
+          : `Hardware Witness · ${activeLabel}`;
+
+    return {
+      spec: SPEC_HW,
+      ok,
+      sig_ok: sigOk,
+      bloom_hash_ok: bloomHashOk,
+      ed25519_unsupported: ed25519Unsupported,
+      computed_pubkey_id: pubkeyId,
+      matched_trigrams: matchedTrigrams,
+      total_trigrams: totalTrigrams,
+      match_pct: matchPct,
+      pill,
+      device: dev,
+      session: sess
+    };
+  }
+
   function parseProofText(txt) {
     const trimmed = (txt || "").trim();
     if (trimmed.startsWith("{")) {
@@ -760,6 +920,47 @@
   }
 
   async function renderWidget(host, proof, opts) {
+    if (proof && proof.spec === SPEC_HW) {
+      const res = await verifyHardwareProof(proof, opts);
+      const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+      const dev = res.device || {};
+      const sess = res.session || {};
+      const tf = sess.trigram_filter || {};
+      const shortId = (res.computed_pubkey_id || "").replace("sha256:", "").slice(0, 16);
+      const drandInfo = sess.drand_first != null
+        ? (sess.drand_last && sess.drand_last !== sess.drand_first
+            ? `drand#${sess.drand_first}..${sess.drand_last}`
+            : `drand#${sess.drand_first}`)
+        : "crystal timer";
+
+      shadow.innerHTML = `
+        <style>
+          * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border-radius: 0; }
+          .box { background: var(--surface, #181818); color: var(--ink, #eeeeee); border: 1px solid var(--border, #333333); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+          .box.warn { border-width: 2px; border-color: var(--ink, #eeeeee); }
+          .pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+          .pill { font-size: 11px; padding: 2px 7px; border: 1px solid var(--border, #333333); background: var(--bg, #111111); color: var(--ink, #eeeeee); }
+          .pill.strong { font-weight: 600; border-color: var(--ink, #eeeeee); }
+          .spec-link { margin-left: auto; font-size: 11px; color: var(--ink-2, #888888); text-decoration: none; }
+          .spec-link:hover { color: var(--ink, #eeeeee); text-decoration: underline; }
+          .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-2, #888888); }
+          .meta strong { color: var(--ink, #eeeeee); font-weight: 500; }
+        </style>
+        <div class="box${res.ok ? "" : " warn"}">
+          <div class="pills">
+            <span class="pill strong">${escapeHtml(res.pill)}</span>
+            <span class="pill">${escapeHtml(dev.usb_keyboard || dev.board || "rp2350-usb-a")}</span>
+            <a class="spec-link" href="https://open-holograph.github.io/seal/" target="_blank" rel="noopener">holograph-hw-v1</a>
+          </div>
+          <div class="meta">
+            <span><strong>${escapeHtml(dev.board || "rp2350-usb-a")}</strong> · ${escapeHtml(shortId)} · ${Number(sess.keys_pressed) || 0} keys · ${Number(sess.backspaces) || 0} backspaces · ${Number(sess.paste_shortcuts) || 0} pastes</span>
+            <span>${escapeHtml(drandInfo)} · ${Number(tf.trigrams_inserted) || 0} trigrams (${res.match_pct !== null ? `${res.matched_trigrams}/${res.total_trigrams} matched` : "paste text to match"})</span>
+          </div>
+        </div>
+      `;
+      return res;
+    }
+
     const res = await verifyDocument(proof, opts);
     if (res.modified_elements.length && (opts && opts.highlightModified !== false)) {
       highlightModifiedDomElements(res.modified_elements);
@@ -937,6 +1138,7 @@
 
   const HolographCore = {
     SPEC,
+    SPEC_HW,
     NORM_VERSION,
     SIGN_PREIMAGE_VERSION,
     normalizeBlock,
@@ -949,6 +1151,11 @@
     merkleTreeHash,
     digestBlocks,
     signingPreimage,
+    hwSigningPreimage,
+    extractTrigramsFromText,
+    buildTrigramBloom,
+    testTrigramInBloom,
+    verifyHardwareProof,
     computePubkeyId,
     verifyEd25519Proof,
     verifyDocument,

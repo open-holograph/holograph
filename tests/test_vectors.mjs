@@ -205,4 +205,43 @@ if (fs.existsSync(goldenPath)) {
   console.log("PASS Phase 4 graceful degradation pills & hash verifier URLs!");
 }
 
+// 5. Verify byte-identical Rust <-> JS parity for holograph-hw-v1 hardware witness
+const hwPath = path.join(__dirname, "vectors/hw_vectors.json");
+if (fs.existsSync(hwPath)) {
+  const hw = JSON.parse(fs.readFileSync(hwPath, "utf8"));
+  assert.equal(Core.hwSigningPreimage(hw.proof), hw.expected_preimage, "hw preimage mismatch");
+
+  const trigrams = Core.extractTrigramsFromText(hw.article_markdown);
+  assert.deepEqual(
+    trigrams.map((t) => t.join(" ")),
+    hw.expected_trigrams,
+    "extracted trigrams mismatch"
+  );
+
+  const jsBits = await Core.buildTrigramBloom(trigrams);
+  assert.equal(jsBits.length, 4096);
+  assert.equal(
+    Core.bytesToB64(jsBits),
+    hw.proof.session.trigram_filter.bits_b64,
+    "4 KB Bloom filter bytes must match Rust byte-for-byte"
+  );
+
+  const jsBloomSha = Core.toHex(await Core.sha256Bytes(jsBits));
+  assert.equal(jsBloomSha, hw.proof.session.trigram_filter.bloom_sha256, "bloom_sha256 mismatch");
+
+  const hwRes = await Core.verifyHardwareProof(hw.proof, { rawText: hw.article_markdown });
+  assert.equal(hwRes.ok, true, "hardware proof must verify");
+  assert.equal(hwRes.sig_ok, true);
+  assert.equal(hwRes.bloom_hash_ok, true);
+  assert.equal(hwRes.match_pct, 100);
+  assert.ok(hwRes.pill.startsWith("Hardware Witness · 100% trigrams typed"));
+
+  const unrelatedRes = await Core.verifyHardwareProof(hw.proof, {
+    rawText: "Completely unrelated synthetic text never typed on keyboard."
+  });
+  assert.equal(unrelatedRes.ok, true);
+  assert.equal(unrelatedRes.match_pct, 0);
+  console.log("PASS Rust <-> JS byte-identical holograph-hw-v1 Bloom filter, preimage, and Ed25519 verification!");
+}
+
 console.log("ALL JS VECTOR TESTS PASSED.");
